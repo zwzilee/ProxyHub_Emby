@@ -407,7 +407,12 @@ html[data-comic] body .modal-mask button{
 }
 html[data-comic] body #view-nodes .btn-submit,
 html[data-comic] body #view-nodes .btn-primary,
-html[data-comic] body .modal-box .btn-submit{background-color:var(--cmi-accent)!important;font-weight:800!important}
+html[data-comic] body .modal-box .btn-submit{background-color:var(--cmi-hi)!important;color:var(--cmi-ink)!important;font-weight:800!important}
+/* 上游给主按钮和批量按钮的紫色文字/渐变底，一律按主题贴纸来 */
+html[data-comic] body #view-nodes .btn-submit *,
+html[data-comic] body #view-nodes .btn-primary *,
+html[data-comic] body #view-nodes button *{color:inherit!important;background:transparent!important}
+html[data-comic] body #view-nodes .geo-mode-btn.active{background-color:var(--cmi-accent)!important;color:#fff!important}
 html[data-comic] body #view-nodes .purge-mini{min-height:30px!important;padding:5px 10px!important;font-size:12px!important}
 html[data-comic] body #view-nodes button:hover,
 html[data-comic] body #view-nodes .tp-button:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--cmi-shadow)!important}
