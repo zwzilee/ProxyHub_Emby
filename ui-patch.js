@@ -550,6 +550,36 @@ html[data-comic] body .page-view.active{padding-bottom:132px!important}
 html[data-comic] body canvas.sf-canvas{display:none!important;visibility:hidden!important;pointer-events:none!important}
 html[data-comic] body .emby-card[data-sf-active="true"]{background-image:none!important}
 html[data-comic] body .emby-card>.card-header,html[data-comic] body .emby-card>.node-summary,html[data-comic] body .emby-card>.node-detail{position:relative;z-index:2}
+
+/* 节点卡：自定义底图时压一层奶白纱，文字加硬边投影（立体贴纸字） */
+html[data-comic] body .emby-card{background-size:cover,cover!important;background-position:center,center!important}
+html[data-comic] body .emby-card .card-title-group,
+html[data-comic] body .emby-card .card-title,
+html[data-comic] body .emby-card .node-summary,
+html[data-comic] body .emby-card .watch-meter,
+html[data-comic] body .emby-card .node-detail,
+html[data-comic] body .emby-card .badge,
+html[data-comic] body .emby-card .node-detail *{
+  text-shadow:0 1px 0 rgba(0,0,0,.55),0 2px 0 rgba(0,0,0,.38),0 4px 8px rgba(0,0,0,.35)
+}
+html[data-comic] body .emby-card .badge{box-shadow:2px 2px 0 rgba(20,17,15,.25)}
+html[data-comic] body .emby-card .card-title-group *{-webkit-text-stroke:.3px rgba(0,0,0,.25)}
+html[data-comic] body .emby-card .card-header h2,
+html[data-comic] body .emby-card .card-header h3{text-shadow:0 2px 0 rgba(20,17,15,.28),0 1px 0 #fff}
+
+html[data-comic] body .emby-card,
+html[data-comic] body .emby-card .card-title-group,
+html[data-comic] body .emby-card .card-title-group *,
+html[data-comic] body .emby-card .node-summary,
+html[data-comic] body .emby-card .node-summary *,
+html[data-comic] body .emby-card .watch-meter,
+html[data-comic] body .emby-card .watch-meter *,
+html[data-comic] body .emby-card .node-detail,
+html[data-comic] body .emby-card .node-detail *,
+html[data-comic] body .emby-card strong,
+html[data-comic] body .emby-card small,
+html[data-comic] body .emby-card span{color:#fff!important}
+html[data-comic] body .emby-card .badge{background:#14110f!important;color:#fffdf5!important;border:2px solid #14110f!important}
 `;
 
 const __COMIC_JS = `
@@ -775,7 +805,7 @@ const __COMIC_JS = `
         var st = card.style;
         if (o){
           st.setProperty('background-color', o.c || 'transparent', 'important');
-          st.setProperty('background-image', o.i ? 'url("' + String(o.i).replace(/"/g, '%22') + '")' : 'none', 'important');
+          st.setProperty('background-image', o.i ? 'linear-gradient(rgba(255,255,255,.32),rgba(255,255,255,.16)), url("' + String(o.i).replace(/"/g, '%22') + '")' : 'none', 'important');
           st.setProperty('background-size', 'cover', 'important');
           st.setProperty('background-position', 'center', 'important');
         }else{
