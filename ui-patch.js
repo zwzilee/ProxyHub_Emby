@@ -1,4 +1,4 @@
-/* ==========================================================================
+﻿/* ==========================================================================
    ProxyHub UI 补丁（追加在混淆版 worker.js 末尾，日报补丁之后）
    --------------------------------------------------------------------------
    入口：htmlResponse(request, base, tag, lg) 是模块顶层函数声明，这里保存原函数、
@@ -64,6 +64,37 @@ const __LOGIN_CSS = `
 .em-foot{margin:18px 0 0;padding-top:15px;border-top:1px solid #21262d;text-align:center;
   font-size:11.5px;color:#6b7480}
 @media (max-width:520px){.em-card{padding:24px 18px 20px}.em-card h1{font-size:17px}}
+/* ---- 四格漫画风（登录页也并入同一套视觉） ---- */
+#embyLogin{--p:#f2ede0;--c:#fffdf7;--ink:#141210;--tx:#1b1813;--sub:#5f5748;--sh:rgba(20,17,15,.9);
+  background-color:var(--p)!important;
+  background-image:radial-gradient(rgba(20,17,15,.055) 1px,transparent 1px),radial-gradient(rgba(20,17,15,.055) 1px,transparent 1px)!important;
+  background-size:16px 16px,16px 16px!important;background-position:0 0,8px 8px!important;color:var(--tx)}
+:host-context(.dark) #embyLogin{--p:#16151b;--c:#1f1e26;--ink:#f0eade;--tx:#eae4d8;--sub:#a9a294;--sh:rgba(0,0,0,.7)}
+.em-bg{display:none!important}
+.em-top{background:var(--c)!important;border-bottom:3px solid var(--ink)!important;box-shadow:0 3px 0 var(--sh)!important;padding:14px clamp(16px,4vw,40px)!important}
+.em-logo{background:var(--ink)!important;color:var(--p)!important;border:2px solid var(--ink)!important;border-radius:4px!important;box-shadow:none!important;font-weight:900}
+.em-top b{color:var(--ink)!important;font-weight:900!important}
+.em-top i{color:var(--tx)!important;border:1.5px solid var(--ink)!important;border-radius:4px!important}
+.em-top .em-ver{color:var(--sub)!important}
+.em-card{background:var(--c)!important;border:2.5px solid var(--ink)!important;border-radius:6px!important;
+  box-shadow:6px 6px 0 var(--sh)!important;transform:rotate(-.4deg);max-width:440px}
+.em-card h1{color:var(--ink)!important;font-weight:900!important}
+.em-sub{color:var(--sub)!important}
+.cm-num{display:inline-block;margin:0 0 12px;padding:2px 8px;font-size:11px;font-weight:800;letter-spacing:.06em;
+  background:var(--ink);color:var(--p);border-radius:4px}
+.em-avatar{border:2px solid var(--ink)!important;border-radius:6px!important;background:var(--c)!important;color:#2f7d2b}
+.em-label{color:var(--ink)!important;font-weight:800!important}
+.em-input,.em-select{background:var(--c)!important;border:2px solid var(--ink)!important;border-radius:5px!important;
+  color:var(--tx)!important;font-weight:600!important}
+.em-input:focus,.em-select:focus{box-shadow:2px 2px 0 var(--sh)!important;border-color:var(--ink)!important}
+.em-input::placeholder{color:var(--sub)!important;opacity:.8}
+.em-hint{color:var(--sub)!important}
+.em-btn{background:#ffd84d!important;color:#141210!important;border:2.5px solid var(--ink)!important;border-radius:5px!important;
+  box-shadow:3px 3px 0 var(--sh)!important;font-weight:900!important;letter-spacing:.1em}
+.em-btn:hover{background:#ffdf6e!important;transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--sh)!important}
+.em-btn[disabled]{opacity:.7!important;box-shadow:2px 2px 0 var(--sh)!important}
+.em-err{color:#c8352c!important;font-weight:700}
+.em-foot{border-top:2px dashed color-mix(in srgb, var(--ink) 38%, transparent)!important;color:var(--sub)!important}
 `;
 
 const __LOGIN_JS = `
@@ -99,6 +130,16 @@ const __LOGIN_JS = `
   host.style.cssText = 'position:fixed;inset:0;z-index:99990;margin:0;padding:0';
   var root = host.attachShadow({ mode: 'open' });
   root.innerHTML = '<style>' + CSS + '<\/style><div id="embyLogin">' + html + '</div>';
+  // 漫画风编号：和面板同一套「第 N 格」
+  try {
+    var cardEl = root.querySelector('.em-card');
+    if (cardEl && !cardEl.querySelector('.cm-num')) {
+      var badge = document.createElement('span');
+      badge.className = 'cm-num';
+      badge.textContent = '第 1 格';
+      cardEl.insertBefore(badge, cardEl.firstChild);
+    }
+  } catch (e) {}
   (document.body || document.documentElement).appendChild(host);
 
   var pass = root.getElementById('emPass');
@@ -190,7 +231,30 @@ html[data-comic] body #view-nodes.active{
 html[data-comic] body #view-nodes>#deploy-card{grid-column:1/-1!important}
 html[data-comic] body #view-nodes>.mode-cards-card{grid-column:1!important;grid-row:2!important;align-self:stretch!important}
 html[data-comic] body #view-nodes>#cmiStatsCard{grid-column:1!important;grid-row:3!important;align-self:stretch!important}
-html[data-comic] body #view-nodes>#cmiGeoCard{grid-column:2!important;grid-row:2 / 4!important;align-self:stretch!important}
+/* 模式卡：横排（图标+计数在左，名称在右，说明整行） */
+html[data-comic] body #view-nodes>.mode-cards-card .mode-cards{
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important}
+html[data-comic] body #view-nodes>.mode-cards-card .mode-cards>div{
+  display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:4px 8px!important;
+  padding:9px 11px!important;min-height:0!important;background:var(--cmi-card)!important;
+  border:2px solid var(--cmi-line)!important;border-radius:5px!important;
+  box-shadow:2px 2px 0 var(--cmi-shadow)!important;border-top:2px solid var(--cmi-line)!important;
+}
+html[data-comic] body #view-nodes>.mode-cards-card .mode-cards>div:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--cmi-shadow)!important}
+html[data-comic] body #view-nodes>.mode-cards-card .mode-cards>div>.sf-toggle{
+  position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important}
+html[data-comic] body #view-nodes>.mode-cards-card .mc-top{
+  order:1;flex:0 0 auto;display:flex!important;align-items:center!important;gap:5px!important}
+html[data-comic] body #view-nodes>.mode-cards-card .mc-top .sf-icon{color:var(--mc,#141210)!important;display:flex}
+html[data-comic] body #view-nodes>.mode-cards-card .mc-top .sf-icon svg{width:15px!important;height:15px!important}
+html[data-comic] body #view-nodes>.mode-cards-card .mc-count{
+  font-size:10px!important;font-weight:800!important;padding:0 5px!important;line-height:16px;
+  border:1.5px solid var(--cmi-line)!important;border-radius:999px!important;
+  background:var(--cmi-soft)!important;color:var(--cmi-text)!important}
+html[data-comic] body #view-nodes>.mode-cards-card .mc-name{
+  order:2;margin:0!important;font-size:13px!important;font-weight:800!important;color:var(--cmi-ink)!important}
+html[data-comic] body #view-nodes>.mode-cards-card .mc-desc{
+  order:3;flex:1 0 100%;margin:0!important;font-size:10.5px!important;line-height:1.35!important;color:var(--cmi-sub)!important}html[data-comic] body #view-nodes>#cmiGeoCard{grid-column:2!important;grid-row:2 / 4!important;align-self:stretch!important}
 html[data-comic] body #view-nodes>.cmi-wide,
 html[data-comic] body #view-nodes>.card:has(#list-grid),
 html[data-comic] body #view-nodes>.card:has(.table-wrapper),
@@ -486,7 +550,15 @@ const __COMIC_JS = `
     }catch(e){}
   }
 
-  function layout(){ avatar(); syncTheme(); geoCard(); mergeAccount(); number(); tips(); stats(); }
+  /* 「数据统计」按钮：内容已经搬进首屏，按钮只留一个入口意义，直接收起来 */
+  function hideDashBtn(){
+    try{
+      var b = document.querySelector('.topbar .tb-icon-btn[onclick="openDashboard()"]');
+      if (b && b.style.display !== 'none') { b.style.display = 'none'; }
+    }catch(e){}
+  }
+
+  function layout(){ avatar(); syncTheme(); hideDashBtn(); geoCard(); mergeAccount(); number(); tips(); stats(); }
 
   /* 统计胶囊在首页常驻，原来只有打开「数据统计」弹窗才会拉数据，这里自己拉一遍 */
   function stats(){
