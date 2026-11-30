@@ -922,6 +922,7 @@ const __COMIC_JS = `
     ['#player-stats-container','cmiPlayerCard','self' ]
   ];
   function dataCards(){
+    if (dataCards.settled) return;
     try{
       var view = document.getElementById('view-nodes');
       var modal = document.getElementById('dashboardModal');
@@ -1000,7 +1001,7 @@ const __COMIC_JS = `
       }
 
       /* 图表被搬过 DOM 后 Chart.js 的画布会停在旧尺寸/旧帧上（后台标签下 rAF 不跑，读出来是全透明的空画布），补一次同步 draw */
-      if (window.Chart && window.Chart.getChart) {
+      if (made && window.Chart && window.Chart.getChart) {
         var cvs = document.querySelectorAll('#view-nodes canvas');
         for (var v=0;v<cvs.length;v++){
           try {
@@ -1011,6 +1012,7 @@ const __COMIC_JS = `
       }
 
       if (made) { try { window.closeDashboard && window.closeDashboard(); } catch(e){} modal.style.display = 'none'; }
+      else if (__DATA_CARDS.every(function(c){ return document.getElementById(c.id); })) dataCards.settled = true;
     }catch(e){}
   }
 
@@ -1029,15 +1031,20 @@ const __COMIC_JS = `
   function stats(){
     try{
       if (!document.getElementById('cmiStatsCard')) return;
-      if (stats.done) return;
       var t = document.getElementById('trafficToday');
-      if (t && /加载中|拉取中/.test(t.textContent)) {
-        fetch('/api/analytics').then(function(r){ return r.json(); }).then(function(d){
-          if (!d || !d.success) return;
-          var set = function(id, v){ var el = document.getElementById(id); if (el && v != null) el.textContent = v; };
-          set('trafficToday', d.trafficToday); set('traffic7d', d.traffic7d); set('traffic30d', d.traffic30d);
-          stats.done = true;
-        }).catch(function(){});
+      stats.tries = stats.tries || 0;
+      /* 上游算带宽时偶发异常会写成「请求异常」，这里用 /api/analytics 的值纠正回来（最多试 6 次） */
+      if (t && stats.tries < 6 && (!stats.done || /请求异常|拉取失败|加载中|拉取中/.test(t.textContent))) {
+        if (!stats.busy && (!stats.at || Date.now() - stats.at > 1200)) {
+          stats.busy = true; stats.at = Date.now(); stats.tries++;
+          fetch('/api/analytics').then(function(r){ return r.json(); }).then(function(d){
+            stats.busy = false;
+            if (!d || !d.success) return;
+            var set = function(id, v){ var el = document.getElementById(id); if (el && v != null) el.textContent = v; };
+            set('trafficToday', d.trafficToday); set('traffic7d', d.traffic7d); set('traffic30d', d.traffic30d);
+            stats.done = true;
+          }).catch(function(){ stats.busy = false; });
+        }
       }
       var cf = document.getElementById('cfToday');
       if (cf && !stats.cfCalled && /加载中|拉取中|拉取失败/.test(cf.textContent)) {

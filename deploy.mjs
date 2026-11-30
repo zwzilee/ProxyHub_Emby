@@ -18,6 +18,7 @@ const WORKER_FILE = process.env.WORKER_FILE || 'worker.obf.js';
 const CF_TOKEN_BIND = process.env.CF_TOKEN_BIND || TOKEN;
 const CF_ZONE_BIND = process.env.CF_ZONE_BIND || ZONES['qwwp.us.ci'];
 const REPORT_HOST = process.env.REPORT_HOST || 'emby';
+const CF_DOMAIN_BIND = process.env.CF_DOMAIN_BIND || 'emby.qwwp.us.ci';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function cf(path, opt = {}) {
@@ -60,6 +61,7 @@ async function pushCode(dbId) {
       { type: 'plain_text', name: 'CF_WORKER_NAME', text: SCRIPT },
       { type: 'plain_text', name: 'CF_API_TOKEN', text: CF_TOKEN_BIND },
       { type: 'plain_text', name: 'CF_ZONE_ID', text: CF_ZONE_BIND },
+      { type: 'plain_text', name: 'CF_DOMAIN', text: CF_DOMAIN_BIND },
       { type: 'plain_text', name: 'REPORT_HOST', text: REPORT_HOST },
     ],
   };
