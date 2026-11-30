@@ -1025,7 +1025,56 @@ const __COMIC_JS = `
     [300, 900, 1800, 3200, 5200].forEach(function(ms){ setTimeout(dataCards, ms); });
   }
 
-  function layout(){ avatar(); syncTheme(); hideDashBtn(); geoCard(); mergeAccount(); embyStyle(); bootDash(); dataCards(); number(); tips(); stats(); }
+
+  /* 设置页里的「日报机器人」入口（顶栏那个纸飞机图标太隐蔽） */
+  function tgCard(){
+    try{
+      var view = document.getElementById('view-settings');
+      if (!view) return;
+      var sec = document.getElementById('cmiTgCard');
+      if (!sec){
+        sec = document.createElement('section');
+        sec.className = 'card'; sec.id = 'cmiTgCard';
+        sec.innerHTML = '<h2 style="margin:0 0 6px">日报机器人 '
+          + '<span style="font-size:11.5px;font-weight:600;color:var(--cmi-sub)">Telegram · 每天定时推送</span></h2>'
+          + '<div id="cmiTgState" style="font-size:13px;line-height:1.8">读取中…</div>'
+          + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">'
+          + '<button type="button" id="cmiTgOpen">打开日报设置</button>'
+          + '<button type="button" id="cmiTgSend">立即发送日报</button>'
+          + '<button type="button" id="cmiTgTest">发送测试消息</button></div>';
+        var first = view.querySelector('.card');
+        if (first && first.parentNode) first.parentNode.insertBefore(sec, first); else view.appendChild(sec);
+        var go = function(){ try{ if (typeof window.openTgPanel === 'function') window.openTgPanel(); else cmiToast('页面里没有 openTgPanel'); }catch(e){ cmiToast('打开失败：' + e.message); } };
+        document.getElementById('cmiTgOpen').onclick = go;
+        document.getElementById('cmiTgSend').onclick = function(){
+          cmiToast('正在发送…');
+          fetch('/api/tg-group-send-report', { method: 'POST' }).then(function(r){ return r.json(); }).then(function(d){
+            cmiToast(d && d.success ? '日报已发送 ✓' : ('发送失败：' + ((d && d.error) || '未知')));
+          }).catch(function(e){ cmiToast('发送失败：' + e.message); });
+        };
+        document.getElementById('cmiTgTest').onclick = function(){
+          cmiToast('正在发送测试…');
+          fetch('/api/tg-group-test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function(r){ return r.json(); }).then(function(d){
+            cmiToast(d && d.success ? '测试消息已送达 ✓' : ('测试失败：' + ((d && d.error) || '未知')));
+          }).catch(function(e){ cmiToast('测试失败：' + e.message); });
+        };
+      }
+      var st = document.getElementById('cmiTgState');
+      if (st && !tgCard.loaded){
+        fetch('/api/account/notify').then(function(r){ return r.json(); }).then(function(d){
+          if (!d || !d.success) { st.textContent = '读取配置失败'; return; }
+          tgCard.loaded = true;
+          var on = d.tgGroupEnabled !== false;
+          st.textContent = (on ? '● 已启用' : '○ 未启用')
+            + '　每日 ' + (d.tgGroupHour || 20) + ':00（北京时间）'
+            + '　Chat：' + (d.tgGroupChatId || '未填')
+            + '　Bot Token：' + (d.tgGroupBotToken ? '已配置' : '未配置');
+        }).catch(function(){ st.textContent = '读取配置失败'; });
+      }
+    }catch(e){}
+  }
+
+  function layout(){ avatar(); syncTheme(); hideDashBtn(); geoCard(); mergeAccount(); tgCard(); embyStyle(); bootDash(); dataCards(); number(); tips(); stats(); }
 
   /* 统计胶囊在首页常驻，原来只有打开「数据统计」弹窗才会拉数据，这里自己拉一遍 */
   function stats(){
