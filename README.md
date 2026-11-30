@@ -1,237 +1,238 @@
-﻿# ProxyHub_Emby 部署与日报说明（混淆版）
+﻿# ProxyHub_Emby 閮ㄧ讲涓庢棩鎶ヨ鏄庯紙娣锋穯鐗堬級
 
-更新时间：2026-11-30 · 部署的是**混淆版**（官方根目录 `worker.js` 原样，仅末尾追加日报补丁）
+鏇存柊鏃堕棿锛?026-11-30 路 閮ㄧ讲鐨勬槸**娣锋穯鐗?*锛堝畼鏂规牴鐩綍 `worker.js` 鍘熸牱锛屼粎鏈熬杩藉姞鏃ユ姤琛ヤ竵锛?
 
-## 一、线上现状
+## 涓€銆佺嚎涓婄幇鐘?
 
-| 项 | 值 |
+| 椤?| 鍊?|
 |---|---|
-| Worker 名 | `emby-proxy` |
-| 脚本体积 | 1,696,228 B ≈ 1.62 MiB（免费层上限 3 MiB） |
-| D1 数据库 | `emby_proxy_db` · `ca9d3881-2542-483f-96b3-6c98ea8679ed` |
-| 主入口 | https://emby.qwwp.us.ci |
-| 备用入口 | https://emby.qwwp.cc.cd |
-| 管理员密码 | `ADMIN_TOKEN` = `<你设的管理员密码>` |
-| 绑定 | `DB`(D1) · `ADMIN_TOKEN` · `CF_ACCOUNT_ID` · `CF_WORKER_NAME` · `CF_API_TOKEN` · `CF_ZONE_ID` · `REPORT_HOST`(默认 `emby`) |
+| Worker 鍚?| `emby-proxy` |
+| 鑴氭湰浣撶Н | 1,696,228 B 鈮?1.62 MiB锛堝厤璐瑰眰涓婇檺 3 MiB锛?|
+| D1 鏁版嵁搴?| `emby_proxy_db` 路 `ca9d3881-2542-483f-96b3-6c98ea8679ed` |
+| 涓诲叆鍙?| https://emby.qwwp.us.ci |
+| 澶囩敤鍏ュ彛 | https://emby.qwwp.cc.cd |
+| 绠＄悊鍛樺瘑鐮?| `ADMIN_TOKEN` = `<你的 ADMIN_TOKEN>` |
+| 缁戝畾 | `DB`(D1) 路 `ADMIN_TOKEN` 路 `CF_ACCOUNT_ID` 路 `CF_WORKER_NAME` 路 `CF_API_TOKEN` 路 `CF_ZONE_ID` 路 `REPORT_HOST`(榛樿 `emby`) |
 | Cron | `0 * * * *` |
-| 兼容日期 | 2026-11-01 |
-| 版本 | 4.1.4（混淆版内容与 `明文/worker.js` 同一份代码） |
+| 鍏煎鏃ユ湡 | 2026-11-01 |
+| 鐗堟湰 | 4.1.4锛堟贩娣嗙増鍐呭涓?`鏄庢枃/worker.js` 鍚屼竴浠戒唬鐮侊級 |
 
-> 本机对 `*.qwwp.cc.cd` 有链路 RST，日常用 `emby.qwwp.us.ci`。
+> 鏈満瀵?`*.qwwp.cc.cd` 鏈夐摼璺?RST锛屾棩甯哥敤 `emby.qwwp.us.ci`銆?
 
-## 二、为什么要「追加补丁」而不是改混淆代码
+## 浜屻€佷负浠€涔堣銆岃拷鍔犺ˉ涓併€嶈€屼笉鏄敼娣锋穯浠ｇ爜
 
-混淆版里所有字符串都进了 `_0x` 字典表，直接改文字等于改编码后的表，几乎不可能改对；但混淆器**没有重命名顶层函数**（`buildDailyReport`、`playerNameFromUA`、`sendTgGroup` 都还在）。
+娣锋穯鐗堥噷鎵€鏈夊瓧绗︿覆閮借繘浜?`_0x` 瀛楀吀琛紝鐩存帴鏀规枃瀛楃瓑浜庢敼缂栫爜鍚庣殑琛紝鍑犱箮涓嶅彲鑳芥敼瀵癸紱浣嗘贩娣嗗櫒**娌℃湁閲嶅懡鍚嶉《灞傚嚱鏁?*锛坄buildDailyReport`銆乣playerNameFromUA`銆乣sendTgGroup` 閮借繕鍦級銆?
 
-于是做法是：`worker.obf.js` = 混淆主体（一个字节没动）+ 文件末尾一段明文补丁。补丁里用同名赋值替换实现：
+浜庢槸鍋氭硶鏄細`worker.obf.js` = 娣锋穯涓讳綋锛堜竴涓瓧鑺傛病鍔級+ 鏂囦欢鏈熬涓€娈垫槑鏂囪ˉ涓併€傝ˉ涓侀噷鐢ㄥ悓鍚嶈祴鍊兼浛鎹㈠疄鐜帮細
 
 ```js
-buildDailyReport = async function (env) { /* 新日报全文 */ };
+buildDailyReport = async function (env) { /* 鏂版棩鎶ュ叏鏂?*/ };
 ```
 
-`async function buildDailyReport(env)` 是模块顶层的函数声明，属于可重新赋值的绑定；上游所有调用点（`maybeSendTgGroupDaily`、`POST /api/tg-group-send-report`）自动走新实现，混淆部分不受影响，也不依赖任何被压缩的局部变量名。
+`async function buildDailyReport(env)` 鏄ā鍧楅《灞傜殑鍑芥暟澹版槑锛屽睘浜庡彲閲嶆柊璧嬪€肩殑缁戝畾锛涗笂娓告墍鏈夎皟鐢ㄧ偣锛坄maybeSendTgGroupDaily`銆乣POST /api/tg-group-send-report`锛夎嚜鍔ㄨ蛋鏂板疄鐜帮紝娣锋穯閮ㄥ垎涓嶅彈褰卞搷锛屼篃涓嶄緷璧栦换浣曡鍘嬬缉鐨勫眬閮ㄥ彉閲忓悕銆?
 
-补丁里唯一复用的内部函数是 `playerNameFromUA(ua)`（解析客户端 UA → 播放器名），其余 SQL、格式化、Cloudflare 查询全部自带。
+琛ヤ竵閲屽敮涓€澶嶇敤鐨勫唴閮ㄥ嚱鏁版槸 `playerNameFromUA(ua)`锛堣В鏋愬鎴风 UA 鈫?鎾斁鍣ㄥ悕锛夛紝鍏朵綑 SQL銆佹牸寮忓寲銆丆loudflare 鏌ヨ鍏ㄩ儴鑷甫銆?
 
-## 三、日报现在长这样
+## 涓夈€佹棩鎶ョ幇鍦ㄩ暱杩欐牱
 
-真实渲染（本地 `node:sqlite` 灌数据 + 真实 Cloudflare API 查流量）：
+鐪熷疄娓叉煋锛堟湰鍦?`node:sqlite` 鐏屾暟鎹?+ 鐪熷疄 Cloudflare API 鏌ユ祦閲忥級锛?
 
 ```
-🎬 Emby 反代 · 今日日报
-📅 2026-11-30 周一（北京时间）
+馃幀 Emby 鍙嶄唬 路 浠婃棩鏃ユ姤
+馃搮 2026-11-30 鍛ㄤ竴锛堝寳浜椂闂达級
 
-📈 今日概览
-· 播放总次数：5,381 次　昨日 3,767 次　▲ 42.8%
-· 活跃节点：5 / 5 个
-· 独立访客：167 人（请求 299 次）
-· 人均播放：32.2 次
+馃搱 浠婃棩姒傝
+路 鎾斁鎬绘鏁帮細5,381 娆°€€鏄ㄦ棩 3,767 娆°€€鈻?42.8%
+路 娲昏穬鑺傜偣锛? / 5 涓?
+路 鐙珛璁垮锛?67 浜猴紙璇锋眰 299 娆★級
+路 浜哄潎鎾斁锛?2.2 娆?
 
-💾 流量使用量
-· 今日：0.67 GB　昨日 0.52 GB　▲ 28.8%
-· 近 7 天：4.13 GB
-· 近 15 天：8.60 GB
-· 近 30 天：15.42 GB
+馃捑 娴侀噺浣跨敤閲?
+路 浠婃棩锛?.67 GB銆€鏄ㄦ棩 0.52 GB銆€鈻?28.8%
+路 杩?7 澶╋細4.13 GB
+路 杩?15 澶╋細8.60 GB
+路 杩?30 澶╋細15.42 GB
 
-🔥 节点播放 TOP10
-1. 家里主库  4,120 次 · 76.6%
-2. NAS 备份  980 次 · 18.2%
+馃敟 鑺傜偣鎾斁 TOP10
+1. 瀹堕噷涓诲簱  4,120 娆?路 76.6%
+2. NAS 澶囦唤  980 娆?路 18.2%
 
-📺 播放器 TOP5
-1. Emby  120 次 · 40.1%
-2. Infuse  110 次 · 36.8%
+馃摵 鎾斁鍣?TOP5
+1. Emby  120 娆?路 40.1%
+2. Infuse  110 娆?路 36.8%
 
-🌍 地区 TOP5
-1. 北京 ▰▰▰▰▰▰▰▰▰▰ 90 次 · 30.1%
-2. 广东 ▰▰▰▰▰▰▰▰▰▰ 90 次 · 30.1%
-3. 美国 ▰▰▰▰▰▰▰▰▰▰ 89 次 · 29.8%
+馃實 鍦板尯 TOP5
+1. 鍖椾含 鈻扳柊鈻扳柊鈻扳柊鈻扳柊鈻扳柊 90 娆?路 30.1%
+2. 骞夸笢 鈻扳柊鈻扳柊鈻扳柊鈻扳柊鈻扳柊 90 娆?路 30.1%
+3. 缇庡浗 鈻扳柊鈻扳柊鈻扳柊鈻扳柊鈻扳柊 89 娆?路 29.8%
 
-────────────
-口径：播放与访客取自本面板数据库；流量为 Cloudflare 边缘响应字节，按北京时间整日切分、含今日实时；不足 1 GB 自动用 MB/KB 显示。
+鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+鍙ｅ緞锛氭挱鏀句笌璁垮鍙栬嚜鏈潰鏉挎暟鎹簱锛涙祦閲忎负 Cloudflare 杈圭紭鍝嶅簲瀛楄妭锛屾寜鍖椾含鏃堕棿鏁存棩鍒囧垎銆佸惈浠婃棩瀹炴椂锛涗笉瓒?1 GB 鑷姩鐢?MB/KB 鏄剧ず銆?
 ```
 
-（上面流量数字是为了看清格式编的示意值；实际值以线上为准。）
+锛堜笂闈㈡祦閲忔暟瀛楁槸涓轰簡鐪嬫竻鏍煎紡缂栫殑绀烘剰鍊硷紱瀹為檯鍊间互绾夸笂涓哄噯銆傦級
 
-### 使用量怎么算的
+### 浣跨敤閲忔€庝箞绠楃殑
 
-| 项 | 做法 |
+| 椤?| 鍋氭硶 |
 |---|---|
-| 数据源 | Cloudflare GraphQL `httpRequestsAdaptiveGroups.sum.edgeResponseBytes`（边缘响应字节 = 真实出网流量） |
-| 时间窗 | 今天 0 点至今、昨天整日、第 2~6 天、第 7~14 天、第 15~29 天，五段**互不重叠**再累加成 7 / 15 / 30 天 |
-| 为什么要分段 | 宽时间窗的 Adaptive 查询只统计「完整小时」，而「今天」含当前没走完的小时；直接查 30 天会出现「30 天比今天还小」这种鬼数据。改成分段累加后天然单调，也不会重复计 |
-| 只算本服务 | 过滤 `clientRequestHTTPHost_like: "emby%"`（同 zone 里还有 telegram、iii 等服务，不滤会把别人的流量算进来） |
-| 昨日对比 | 今日 vs 昨日，涨幅 `▲ x.x%`、跌幅 `▼ x.x%`、昨日为 0 时显示「（昨日无数据）」 |
-| 播放次数对比 | `request_stats` 里今天与昨天两行的 `SUM(count)` 直接比 |
-| 失败兜底 | 没绑 `CF_API_TOKEN` / `CF_ZONE_ID` 时写「缺少 CF_API_TOKEN / CF_ZONE_ID」；查询报错写「Cloudflare Analytics 查询失败」，日报其余部分照发 |
+| 鏁版嵁婧?| Cloudflare GraphQL `httpRequestsAdaptiveGroups.sum.edgeResponseBytes`锛堣竟缂樺搷搴斿瓧鑺?= 鐪熷疄鍑虹綉娴侀噺锛?|
+| 鏃堕棿绐?| 浠婂ぉ 0 鐐硅嚦浠娿€佹槰澶╂暣鏃ャ€佺 2~6 澶┿€佺 7~14 澶┿€佺 15~29 澶╋紝浜旀**浜掍笉閲嶅彔**鍐嶇疮鍔犳垚 7 / 15 / 30 澶?|
+| 涓轰粈涔堣鍒嗘 | 瀹芥椂闂寸獥鐨?Adaptive 鏌ヨ鍙粺璁°€屽畬鏁村皬鏃躲€嶏紝鑰屻€屼粖澶┿€嶅惈褰撳墠娌¤蛋瀹岀殑灏忔椂锛涚洿鎺ユ煡 30 澶╀細鍑虹幇銆?0 澶╂瘮浠婂ぉ杩樺皬銆嶈繖绉嶉鏁版嵁銆傛敼鎴愬垎娈电疮鍔犲悗澶╃劧鍗曡皟锛屼篃涓嶄細閲嶅璁?|
+| 鍙畻鏈湇鍔?| 杩囨护 `clientRequestHTTPHost_like: "emby%"`锛堝悓 zone 閲岃繕鏈?telegram銆乮ii 绛夋湇鍔★紝涓嶆护浼氭妸鍒汉鐨勬祦閲忕畻杩涙潵锛?|
+| 鏄ㄦ棩瀵规瘮 | 浠婃棩 vs 鏄ㄦ棩锛屾定骞?`鈻?x.x%`銆佽穼骞?`鈻?x.x%`銆佹槰鏃ヤ负 0 鏃舵樉绀恒€岋紙鏄ㄦ棩鏃犳暟鎹級銆?|
+| 鎾斁娆℃暟瀵规瘮 | `request_stats` 閲屼粖澶╀笌鏄ㄥぉ涓よ鐨?`SUM(count)` 鐩存帴姣?|
+| 澶辫触鍏滃簳 | 娌＄粦 `CF_API_TOKEN` / `CF_ZONE_ID` 鏃跺啓銆岀己灏?CF_API_TOKEN / CF_ZONE_ID銆嶏紱鏌ヨ鎶ラ敊鍐欍€孋loudflare Analytics 鏌ヨ澶辫触銆嶏紝鏃ユ姤鍏朵綑閮ㄥ垎鐓у彂 |
 
-> 面板仪表盘上的「今日流量」是**整个 zone**（含 telegram 代理等其他服务），所以会比日报里的数字大，两者口径不同，不是 bug。
+> 闈㈡澘浠〃鐩樹笂鐨勩€屼粖鏃ユ祦閲忋€嶆槸**鏁翠釜 zone**锛堝惈 telegram 浠ｇ悊绛夊叾浠栨湇鍔★級锛屾墍浠ヤ細姣旀棩鎶ラ噷鐨勬暟瀛楀ぇ锛屼袱鑰呭彛寰勪笉鍚岋紝涓嶆槸 bug銆?
 
-## 四、文件
+## 鍥涖€佹枃浠?
 
-| 文件 | 用途 |
+| 鏂囦欢 | 鐢ㄩ€?|
 |---|---|
-| `worker.obf.js` | **部署用**：混淆主体 + 日报补丁 + UI 补丁（1.62 MiB） |
-| `report-patch.js` | 日报补丁源码，想改日报就改这个然后重新 build |
-| `ui-patch.js` | 界面补丁：登录页覆盖层 + 面板四格漫画风 + 媒体库默认展开（只动样式与轻量 DOM，不动接口） |
-| `build-obf.mjs` | `node proxyhub/build-obf.mjs` 重新拼 `worker.obf.js`；加 `--test` 另生成 `_ph/obf-test.mjs` 供本地渲染 |
-| `worker.js` | 明文 4.1.4（备用路线，`WORKER_FILE=worker.js` 可推它） |
-| `deploy.mjs` | 建库 / 推代码 / 绑域名 / 设 Cron |
-| `test-report.mjs` | 明文路线下的日报渲染自测 |
-| `smoke.mjs` / `d1-check.mjs` / `verify.mjs` | 线上接口自检、真实 D1 SQL 自测、可达性检查 |
+| `worker.obf.js` | **閮ㄧ讲鐢?*锛氭贩娣嗕富浣?+ 鏃ユ姤琛ヤ竵 + UI 琛ヤ竵锛?.62 MiB锛?|
+| `report-patch.js` | 鏃ユ姤琛ヤ竵婧愮爜锛屾兂鏀规棩鎶ュ氨鏀硅繖涓劧鍚庨噸鏂?build |
+| `ui-patch.js` | 鐣岄潰琛ヤ竵锛氱櫥褰曢〉瑕嗙洊灞?+ 闈㈡澘鍥涙牸婕敾椋?+ 濯掍綋搴撻粯璁ゅ睍寮€锛堝彧鍔ㄦ牱寮忎笌杞婚噺 DOM锛屼笉鍔ㄦ帴鍙ｏ級 |
+| `build-obf.mjs` | `node proxyhub/build-obf.mjs` 閲嶆柊鎷?`worker.obf.js`锛涘姞 `--test` 鍙︾敓鎴?`_ph/obf-test.mjs` 渚涙湰鍦版覆鏌?|
+| `worker.js` | 鏄庢枃 4.1.4锛堝鐢ㄨ矾绾匡紝`WORKER_FILE=worker.js` 鍙帹瀹冿級 |
+| `deploy.mjs` | 寤哄簱 / 鎺ㄤ唬鐮?/ 缁戝煙鍚?/ 璁?Cron |
+| `test-report.mjs` | 鏄庢枃璺嚎涓嬬殑鏃ユ姤娓叉煋鑷祴 |
+| `smoke.mjs` / `d1-check.mjs` / `verify.mjs` | 绾夸笂鎺ュ彛鑷銆佺湡瀹?D1 SQL 鑷祴銆佸彲杈炬€ф鏌?|
 
-## 五、改日报的标准流程
+## 浜斻€佹敼鏃ユ姤鐨勬爣鍑嗘祦绋?
 
 ```powershell
-cd "D:\Tentern\Home\我和哥哥的家\哥哥的房间\工作室"
+cd "D:\Tentern\Home\鎴戝拰鍝ュ摜鐨勫\鍝ュ摜鐨勬埧闂碶宸ヤ綔瀹?
 
-# 1. 改 proxyhub/report-patch.js（或 worker.js 里的明文版）
-# 2. 重新拼混淆版 + 本地渲染验证
+# 1. 鏀?proxyhub/report-patch.js锛堟垨 worker.js 閲岀殑鏄庢枃鐗堬級
+# 2. 閲嶆柊鎷兼贩娣嗙増 + 鏈湴娓叉煋楠岃瘉
 node proxyhub/build-obf.mjs --test
-node _ph/test-obf.mjs          # 看排版，末尾会打印长度（上限 4096）
+node _ph/test-obf.mjs          # 鐪嬫帓鐗堬紝鏈熬浼氭墦鍗伴暱搴︼紙涓婇檺 4096锛?
 
-# 3. 推上线
-$env:CF_API_TOKEN='<你的部署token，cfat_...>'
+# 3. 鎺ㄤ笂绾?
+$env:CF_API_TOKEN='<你的 Cloudflare API Token>'
 $env:CF_ACCOUNT_ID='e66b7eda9e3c215e23044e48230c048b'
-$env:ADMIN_TOKEN='<你设的管理员密码>'
+$env:ADMIN_TOKEN='<你的 ADMIN_TOKEN>'
 $env:DB_ID='ca9d3881-2542-483f-96b3-6c98ea8679ed'
 node proxyhub/deploy.mjs --code
 ```
 
-`--code` 只重推脚本；不加参数会顺手补齐 D1 / 域名 / Cron（幂等）。
+`--code` 鍙噸鎺ㄨ剼鏈紱涓嶅姞鍙傛暟浼氶『鎵嬭ˉ榻?D1 / 鍩熷悕 / Cron锛堝箓绛夛級銆?
 
-## 六、日报怎么开起来
+## 鍏€佹棩鎶ユ€庝箞寮€璧锋潵
 
-1. 打开 https://emby.qwwp.us.ci ，用 `ADMIN_TOKEN` 登录。
-2. 头像 → **账户设置** → **TG 群机器人日报（独立 Bot）**。
-3. 填 `Bot Token`（@BotFather 单独建一个）、`Chat ID`（`-100` 开头，@userinfobot 可查）、`发送整点`（默认 20）。
-4. 勾 **启用日报** → 保存。
-5. 点 **一键发送日报**：立刻用今天真实数据生成并发到群里，同时弹全文预览——最快的端到端验证。
+1. 鎵撳紑 https://emby.qwwp.us.ci 锛岀敤 `ADMIN_TOKEN` 鐧诲綍銆?
+2. 澶村儚 鈫?**璐︽埛璁剧疆** 鈫?**TG 缇ゆ満鍣ㄤ汉鏃ユ姤锛堢嫭绔?Bot锛?*銆?
+3. 濉?`Bot Token`锛園BotFather 鍗曠嫭寤轰竴涓級銆乣Chat ID`锛坄-100` 寮€澶达紝@userinfobot 鍙煡锛夈€乣鍙戦€佹暣鐐筦锛堥粯璁?20锛夈€?
+4. 鍕?**鍚敤鏃ユ姤** 鈫?淇濆瓨銆?
+5. 鐐?**涓€閿彂閫佹棩鎶?*锛氱珛鍒荤敤浠婂ぉ鐪熷疄鏁版嵁鐢熸垚骞跺彂鍒扮兢閲岋紝鍚屾椂寮瑰叏鏂囬瑙堚€斺€旀渶蹇殑绔埌绔獙璇併€?
 
-节流：请求侧 `maybeSendTgGroupDaily` 每 120 秒最多检查一次 + `claimThrottle` 每小时一次；`app_config['tg_group_daily_sent']` 记已发日期，同日不重发。Cron 每小时兜底。
+鑺傛祦锛氳姹備晶 `maybeSendTgGroupDaily` 姣?120 绉掓渶澶氭鏌ヤ竴娆?+ `claimThrottle` 姣忓皬鏃朵竴娆★紱`app_config['tg_group_daily_sent']` 璁板凡鍙戞棩鏈燂紝鍚屾棩涓嶉噸鍙戙€侰ron 姣忓皬鏃跺厹搴曘€?
 
-## 七、排错
+## 涓冦€佹帓閿?
 
-| 现象 | 原因 |
+| 鐜拌薄 | 鍘熷洜 |
 |---|---|
-| 日报里流量写「缺少 CF_API_TOKEN / CF_ZONE_ID」 | 绑定丢了；`node proxyhub/deploy.mjs --code` 会带着 7 个绑定一起推 |
-| 日报里流量写「Cloudflare Analytics 查询失败」 | 绑进去的 token 没有 Analytics Read，或 zone id 不对 |
-| 面板仪表盘流量比日报大很多 | 面板是整个 zone，日报只算 `emby*` 主机，正常 |
-| 日报还是老样式（没有「流量使用量」） | 推的是 `worker.js`（明文旧版）；用默认的 `worker.obf.js` 重推 |
-| 30 天那行显示 0 或报错 | 时间窗超 `4w2d` 会被 CF 拒；确认用的是 `REPORT_HOST`/窗口没被改宽 |
-| 部署报 size 超限 | 免费层单脚本 3 MiB，当前 1.61 MiB，再追加大量东西前先算体积 |
-| 打开是登录页但密码不对 | `ADMIN_TOKEN` 绑定丢了，重推 |
-| `emby.qwwp.cc.cd` 打不开 | 本机对该域名链路被 RST，换 `emby.qwwp.us.ci` |
-| 面板弹「This promise was created by a request that has since ended…」，`/api/routes`、保存节点全 500 | 上游 `ddlOnce()` 把**未完成的 Promise** 缓存在模块作用域 `ddlOnceStore`；那笔请求先结束时，后续请求再 await 它就会抛这个错，isolate 整个废掉（只能等回收）。`report-patch.js` 末尾已把 `ddlOnce` 覆盖成「只缓存已落定的结果」，不再跨请求持有 pending promise。看到这个错就重推一次换新 isolate |
+| 鏃ユ姤閲屾祦閲忓啓銆岀己灏?CF_API_TOKEN / CF_ZONE_ID銆?| 缁戝畾涓簡锛沗node proxyhub/deploy.mjs --code` 浼氬甫鐫€ 7 涓粦瀹氫竴璧锋帹 |
+| 鏃ユ姤閲屾祦閲忓啓銆孋loudflare Analytics 鏌ヨ澶辫触銆?| 缁戣繘鍘荤殑 token 娌℃湁 Analytics Read锛屾垨 zone id 涓嶅 |
+| 闈㈡澘浠〃鐩樻祦閲忔瘮鏃ユ姤澶у緢澶?| 闈㈡澘鏄暣涓?zone锛屾棩鎶ュ彧绠?`emby*` 涓绘満锛屾甯?|
+| 鏃ユ姤杩樻槸鑰佹牱寮忥紙娌℃湁銆屾祦閲忎娇鐢ㄩ噺銆嶏級 | 鎺ㄧ殑鏄?`worker.js`锛堟槑鏂囨棫鐗堬級锛涚敤榛樿鐨?`worker.obf.js` 閲嶆帹 |
+| 30 澶╅偅琛屾樉绀?0 鎴栨姤閿?| 鏃堕棿绐楄秴 `4w2d` 浼氳 CF 鎷掞紱纭鐢ㄧ殑鏄?`REPORT_HOST`/绐楀彛娌¤鏀瑰 |
+| 閮ㄧ讲鎶?size 瓒呴檺 | 鍏嶈垂灞傚崟鑴氭湰 3 MiB锛屽綋鍓?1.61 MiB锛屽啀杩藉姞澶ч噺涓滆タ鍓嶅厛绠椾綋绉?|
+| 鎵撳紑鏄櫥褰曢〉浣嗗瘑鐮佷笉瀵?| `ADMIN_TOKEN` 缁戝畾涓簡锛岄噸鎺?|
+| `emby.qwwp.cc.cd` 鎵撲笉寮€ | 鏈満瀵硅鍩熷悕閾捐矾琚?RST锛屾崲 `emby.qwwp.us.ci` |
+| 闈㈡澘寮广€孴his promise was created by a request that has since ended鈥︺€嶏紝`/api/routes`銆佷繚瀛樿妭鐐瑰叏 500 | 涓婃父 `ddlOnce()` 鎶?*鏈畬鎴愮殑 Promise** 缂撳瓨鍦ㄦā鍧椾綔鐢ㄥ煙 `ddlOnceStore`锛涢偅绗旇姹傚厛缁撴潫鏃讹紝鍚庣画璇锋眰鍐?await 瀹冨氨浼氭姏杩欎釜閿欙紝isolate 鏁翠釜搴熸帀锛堝彧鑳界瓑鍥炴敹锛夈€俙report-patch.js` 鏈熬宸叉妸 `ddlOnce` 瑕嗙洊鎴愩€屽彧缂撳瓨宸茶惤瀹氱殑缁撴灉銆嶏紝涓嶅啀璺ㄨ姹傛寔鏈?pending promise銆傜湅鍒拌繖涓敊灏遍噸鎺ㄤ竴娆℃崲鏂?isolate |
 
-## 八、上游更新怎么升（保住你自己的修改）
+## 鍏€佷笂娓告洿鏂版€庝箞鍗囷紙淇濅綇浣犺嚜宸辩殑淇敼锛?
 
-核心一句：**你的修改只存在于 `report-patch.js`，永远不去改混淆主体。** 所以升级 = 换主体 → 重贴补丁，冲突面积接近零。
+鏍稿績涓€鍙ワ細**浣犵殑淇敼鍙瓨鍦ㄤ簬 `report-patch.js`锛屾案杩滀笉鍘绘敼娣锋穯涓讳綋銆?* 鎵€浠ュ崌绾?= 鎹富浣?鈫?閲嶈创琛ヤ竵锛屽啿绐侀潰绉帴杩戦浂銆?
 
-专用命令（就是为这件事写的）：
+涓撶敤鍛戒护锛堝氨鏄负杩欎欢浜嬪啓鐨勶級锛?
 
 ```powershell
-node proxyhub/upgrade.mjs               # 只看：上游是什么版本、跟你线上是否一致、锚点还在不在
-node proxyhub/upgrade.mjs --apply       # 升级：拉新版 + 体检 + 归档旧版 + 重拼 + 本地渲染一遍
-node proxyhub/upgrade.mjs --deploy      # 升级并直接推送线上
-node proxyhub/upgrade.mjs --rollback    # 回滚到上一次升级前的成品（用 worker.obf.prev.js）
+node proxyhub/upgrade.mjs               # 鍙湅锛氫笂娓告槸浠€涔堢増鏈€佽窡浣犵嚎涓婃槸鍚︿竴鑷淬€侀敋鐐硅繕鍦ㄤ笉鍦?
+node proxyhub/upgrade.mjs --apply       # 鍗囩骇锛氭媺鏂扮増 + 浣撴 + 褰掓。鏃х増 + 閲嶆嫾 + 鏈湴娓叉煋涓€閬?
+node proxyhub/upgrade.mjs --deploy      # 鍗囩骇骞剁洿鎺ユ帹閫佺嚎涓?
+node proxyhub/upgrade.mjs --rollback    # 鍥炴粴鍒颁笂涓€娆″崌绾у墠鐨勬垚鍝侊紙鐢?worker.obf.prev.js锛?
 ```
 
-它每次会做这些事：
+瀹冩瘡娆′細鍋氳繖浜涗簨锛?
 
-| 步骤 | 说明 |
+| 姝ラ | 璇存槑 |
 |---|---|
-| 拉上游 | 取 `worker.js`（混淆主体）与 `明文/worker.js`（读版本号），带 4 次重试 |
-| 体检锚点 | 必须有 `async function buildDailyReport(`、`function playerNameFromUA(`、`export default{`；若出现 `const/let buildDailyReport =` 或已导出同名，直接判致命、退出码 2 |
-| 归档 | 旧成品存 `proxyhub/worker.obf.prev.js`；上游原文按版本+时间戳存 `proxyhub/upstream/` |
-| 重拼 | 主体 + 补丁 → `proxyhub/worker.obf.js` |
-| 自检 | 自动 `build-obf.mjs --test` + 渲染一遍日报（本地 SQLite + 真实 CF 流量） |
-| 部署 | 仅在 `--deploy` 时推送；失败会打印 CF 的 errors |
+| 鎷変笂娓?| 鍙?`worker.js`锛堟贩娣嗕富浣擄級涓?`鏄庢枃/worker.js`锛堣鐗堟湰鍙凤級锛屽甫 4 娆￠噸璇?|
+| 浣撴閿氱偣 | 蹇呴』鏈?`async function buildDailyReport(`銆乣function playerNameFromUA(`銆乣export default{`锛涜嫢鍑虹幇 `const/let buildDailyReport =` 鎴栧凡瀵煎嚭鍚屽悕锛岀洿鎺ュ垽鑷村懡銆侀€€鍑虹爜 2 |
+| 褰掓。 | 鏃ф垚鍝佸瓨 `proxyhub/worker.obf.prev.js`锛涗笂娓稿師鏂囨寜鐗堟湰+鏃堕棿鎴冲瓨 `proxyhub/upstream/` |
+| 閲嶆嫾 | 涓讳綋 + 琛ヤ竵 鈫?`proxyhub/worker.obf.js` |
+| 鑷 | 鑷姩 `build-obf.mjs --test` + 娓叉煋涓€閬嶆棩鎶ワ紙鏈湴 SQLite + 鐪熷疄 CF 娴侀噺锛?|
+| 閮ㄧ讲 | 浠呭湪 `--deploy` 鏃舵帹閫侊紱澶辫触浼氭墦鍗?CF 鐨?errors |
 
-**不会被覆盖的东西**（升级前后都安全）：
+**涓嶄細琚鐩栫殑涓滆タ**锛堝崌绾у墠鍚庨兘瀹夊叏锛夛細
 
-- `report-patch.js`：你的日报逻辑，独立文件。
-- `ui-patch.js`：你的界面补丁（登录页 + 漫画风），独立文件。
-- D1 里的数据：`routes`、`request_stats`、`visitor_logs`、`app_config`（面板里填的 TG Bot / ChatID / 整点 / 启用开关都在 `app_config`）。重推脚本不碰数据库。
-- 环境变量绑定：`deploy.mjs` 每次都从 env 重新注入 7 个绑定（含 `CF_API_TOKEN`、`CF_ZONE_ID`、`REPORT_HOST`），不会因为重推消失。
-- 自定义域与 Cron：`deploy.mjs` 幂等补齐，已存在就跳过。
+- `report-patch.js`锛氫綘鐨勬棩鎶ラ€昏緫锛岀嫭绔嬫枃浠躲€?
+- `ui-patch.js`锛氫綘鐨勭晫闈㈣ˉ涓侊紙鐧诲綍椤?+ 婕敾椋庯級锛岀嫭绔嬫枃浠躲€?
+- D1 閲岀殑鏁版嵁锛歚routes`銆乣request_stats`銆乣visitor_logs`銆乣app_config`锛堥潰鏉块噷濉殑 TG Bot / ChatID / 鏁寸偣 / 鍚敤寮€鍏抽兘鍦?`app_config`锛夈€傞噸鎺ㄨ剼鏈笉纰版暟鎹簱銆?
+- 鐜鍙橀噺缁戝畾锛歚deploy.mjs` 姣忔閮戒粠 env 閲嶆柊娉ㄥ叆 7 涓粦瀹氾紙鍚?`CF_API_TOKEN`銆乣CF_ZONE_ID`銆乣REPORT_HOST`锛夛紝涓嶄細鍥犱负閲嶆帹娑堝け銆?
+- 鑷畾涔夊煙涓?Cron锛歚deploy.mjs` 骞傜瓑琛ラ綈锛屽凡瀛樺湪灏辫烦杩囥€?
 
-**万一上游把日报重写了**：脚本会卡在体检那步（退出码 2），不会推一个坏版本上去。这时只需要看两件事——`buildDailyReport` 还在不在、`playerNameFromUA` 改没改名；对着报错改 `report-patch.js` 里那一处名字即可，主体仍然不用动。
+**涓囦竴涓婃父鎶婃棩鎶ラ噸鍐欎簡**锛氳剼鏈細鍗″湪浣撴閭ｆ锛堥€€鍑虹爜 2锛夛紝涓嶄細鎺ㄤ竴涓潖鐗堟湰涓婂幓銆傝繖鏃跺彧闇€瑕佺湅涓や欢浜嬧€斺€擿buildDailyReport` 杩樺湪涓嶅湪銆乣playerNameFromUA` 鏀规病鏀瑰悕锛涘鐫€鎶ラ敊鏀?`report-patch.js` 閲岄偅涓€澶勫悕瀛楀嵆鍙紝涓讳綋浠嶇劧涓嶇敤鍔ㄣ€?
 
-## 九、token 与权限（已换成窄 token）
+## 涔濄€乼oken 涓庢潈闄愶紙宸叉崲鎴愮獎 token锛?
 
-以前绑进 Worker 的是账号级部署 token，权限过大。现在 Worker 里绑的是专用 token：
+浠ュ墠缁戣繘 Worker 鐨勬槸璐﹀彿绾ч儴缃?token锛屾潈闄愯繃澶с€傜幇鍦?Worker 閲岀粦鐨勬槸涓撶敤 token锛?
 
-**`emby-proxy-deploy`** · `<你的部署token，cfat_...>`（id `8d3d4c5bd073b18cf013c6f9b81dbe1b`）
+**`emby-proxy-deploy`** 路 `<你的 Cloudflare API Token>`锛坕d `8d3d4c5bd073b18cf013c6f9b81dbe1b`锛?
 
-| 范围 | 资源 | 权限 |
+| 鑼冨洿 | 璧勬簮 | 鏉冮檺 |
 |---|---|---|
-| 账户 | Account | Workers Scripts **Edit**、D1 **Edit**、Account Settings **Read** |
-| 区域 | qwwp.us.ci、qwwp.cc.cd | Zone Settings **Read**、Cache Purge、DNS **Edit**、Analytics **Read**、Workers Routes **Edit** |
+| 璐︽埛 | Account | Workers Scripts **Edit**銆丏1 **Edit**銆丄ccount Settings **Read** |
+| 鍖哄煙 | qwwp.us.ci銆乹wwp.cc.cd | Zone Settings **Read**銆丆ache Purge銆丏NS **Edit**銆丄nalytics **Read**銆乄orkers Routes **Edit** |
 
-- 资源范围：账户 = Include 本账号；区域 = Include 只有这两个 zone。
-- 这份权限是本项目的**最小可用集**：推脚本要 Workers Scripts Edit，D1 绑定要 D1 Edit，绑自定义域要 Workers Routes Edit，日报读流量要 Zone Analytics Read。
-- 同一只 token 也够部署：`CF_API_TOKEN` 换成它，`deploy.mjs --code` 照常跑（已实测，etag 正常推进）。
-- 旧的 `cfut_...` 大权限 token 2026-12-07 到期，到期后自然失效；想立刻停用就在面板 API Tokens 里 Delete。
-- token 是明文绑进 Worker 的，**谁登录面板谁就能看到**，所以 `ADMIN_TOKEN` 就是唯一门锁，别外传。
+- 璧勬簮鑼冨洿锛氳处鎴?= Include 鏈处鍙凤紱鍖哄煙 = Include 鍙湁杩欎袱涓?zone銆?
+- 杩欎唤鏉冮檺鏄湰椤圭洰鐨?*鏈€灏忓彲鐢ㄩ泦**锛氭帹鑴氭湰瑕?Workers Scripts Edit锛孌1 缁戝畾瑕?D1 Edit锛岀粦鑷畾涔夊煙瑕?Workers Routes Edit锛屾棩鎶ヨ娴侀噺瑕?Zone Analytics Read銆?
+- 鍚屼竴鍙?token 涔熷閮ㄧ讲锛歚CF_API_TOKEN` 鎹㈡垚瀹冿紝`deploy.mjs --code` 鐓у父璺戯紙宸插疄娴嬶紝etag 姝ｅ父鎺ㄨ繘锛夈€?
+- 鏃х殑 `cfut_...` 澶ф潈闄?token 2026-12-07 鍒版湡锛屽埌鏈熷悗鑷劧澶辨晥锛涙兂绔嬪埢鍋滅敤灏卞湪闈㈡澘 API Tokens 閲?Delete銆?
+- token 鏄槑鏂囩粦杩?Worker 鐨勶紝**璋佺櫥褰曢潰鏉胯皝灏辫兘鐪嬪埌**锛屾墍浠?`ADMIN_TOKEN` 灏辨槸鍞竴闂ㄩ攣锛屽埆澶栦紶銆?
 
-## 十、界面：Emby 登录页 + 漫画面板（日夜双主题）
+## 鍗併€佺晫闈細Emby 鐧诲綍椤?+ 婕敾闈㈡澘锛堟棩澶滃弻涓婚锛?
 
-`ui-patch.js`（追加在混淆版本末尾、日报补丁之后）只做视觉，不动接口、不动 DOM 结构里跟数据有关的节点。三件事：
+`ui-patch.js`锛堣拷鍔犲湪娣锋穯鐗堟湰鏈熬銆佹棩鎶ヨˉ涓佷箣鍚庯級鍙仛瑙嗚锛屼笉鍔ㄦ帴鍙ｃ€佷笉鍔?DOM 缁撴瀯閲岃窡鏁版嵁鏈夊叧鐨勮妭鐐广€備笁浠朵簨锛?
 
-| 改动 | 作用点 | 做法 |
+| 鏀瑰姩 | 浣滅敤鐐?| 鍋氭硶 |
 |---|---|---|
-| 首页默认不被登录卡盖住 | `tag === "landing"` | 覆盖层 `#embyHost` 默认 `display:none`；只有点 `a[href="#enter"]`／文本「登录面板 · 管理控制台 · 进入控制台」才 `open()`（捕获阶段委托，且拦住默认跳转）；`fetch('/api/me')` 判定已登录则点击直接回面板 |
-| 登录页并入同一套漫画风 | `tag === "landing"` | 注入 **Shadow DOM** 覆盖层：纸底网点 + 墨线卡片 + 6px 硬投影 + 「第 1 格」徽章 + 黄色贴纸按钮，头像方形墨框；深色走 `:host-context(.dark)`。样式关在 shadow 里，落地页原有 CSS 进不来 |
-| 后台面板漫画格子（日夜双主题） | `tag === "panel"` | 网点底＋2.5px 墨线＋硬投影、「第 N 格」徽章、按钮贴纸风；颜色全走 `--cmi-*`，`.dark` 下切深纸浅墨。两列 grid（≤980px 收成单列）：1 通栏 → 2 左 / 4 右跨两行 → 3 左下 → 5 通栏 → 6 左 / 7 右（等高）→ 8 通栏 |
-| 模式卡改横排 | `.mode-cards` | 三列两行，每格「图标＋计数」在左、「名称」在右、说明整行；把上游竖长条压成 56px 窄条（`order` + `flex-wrap`，`sf-toggle` 缩成不可点） |
-| 「数据统计」按钮 | 顶栏 `.tb-icon-btn[onclick="openDashboard()"]` | 内容已搬进首屏，按钮 `display:none`；弹窗本体留着（控制台仍可 `openDashboard()`） |
-| 弹窗内容拆成第 6–13 格 | `tag === "panel"` | `bootDash()` 先 `openDashboard()` 把图表/热力图/日志拉起来再 `closeDashboard()`，然后 `dataCards()` 按选择器把块搬进八张卡（见下表）。`move()` 里 `mode=panel` 时搬的是整块 `.chart-panel`（连标题）；搬完对每张卡 canvas 调一次 `Chart.getChart(cv).draw()`——后台标签页里 rAF 不跑，只 `render()` 的话画布会停在空白帧 |
-| 已反代的媒体库默认展开 | `tag === "panel"` | 载入后调一次 `toggleNodesCollapse()`，`MutationObserver` 等异步节点渲染完再补一次；手动收起后不再撑开 |
-| 卡片只占内容高度 | `tag === "panel"` | `#view-nodes{align-items:start}` + 每张数据卡 `align-self:start`。原来它们 `stretch` 到同行最高卡的高度，8/11 格内容只有 180 多像素，卡却被拉到 400 多，下半截全是空的 —— 看起来就是「统计表空这么多」 |
-| 按钮统一贴纸 | `tag === "panel"` | `#view-nodes button, .tp-button, select` 一次性抹平上游两套风格（`.btn-submit` 的紫色圆角胶囊、`.purge-mini` 的拟物双阴影），统一 32px 高、12.5px 字、2px 墨线、`2px 2px 0` 硬投影；`select` 右侧留 30px 防箭头压字。之前「按钮像贴歪了」就是两种阴影叠在一起 |
+| 棣栭〉榛樿涓嶈鐧诲綍鍗＄洊浣?| `tag === "landing"` | 瑕嗙洊灞?`#embyHost` 榛樿 `display:none`锛涘彧鏈夌偣 `a[href="#enter"]`锛忔枃鏈€岀櫥褰曢潰鏉?路 绠＄悊鎺у埗鍙?路 杩涘叆鎺у埗鍙般€嶆墠 `open()`锛堟崟鑾烽樁娈靛鎵橈紝涓旀嫤浣忛粯璁よ烦杞級锛沗fetch('/api/me')` 鍒ゅ畾宸茬櫥褰曞垯鐐瑰嚮鐩存帴鍥為潰鏉?|
+| 鐧诲綍椤靛苟鍏ュ悓涓€濂楁极鐢婚 | `tag === "landing"` | 娉ㄥ叆 **Shadow DOM** 瑕嗙洊灞傦細绾稿簳缃戠偣 + 澧ㄧ嚎鍗＄墖 + 6px 纭姇褰?+ 銆岀 1 鏍笺€嶅窘绔?+ 榛勮壊璐寸焊鎸夐挳锛屽ご鍍忔柟褰㈠ⅷ妗嗭紱娣辫壊璧?`:host-context(.dark)`銆傛牱寮忓叧鍦?shadow 閲岋紝钀藉湴椤靛師鏈?CSS 杩涗笉鏉?|
+| 鍚庡彴闈㈡澘婕敾鏍煎瓙锛堟棩澶滃弻涓婚锛?| `tag === "panel"` | 缃戠偣搴曪紜2.5px 澧ㄧ嚎锛嬬‖鎶曞奖銆併€岀 N 鏍笺€嶅窘绔犮€佹寜閽创绾搁锛涢鑹插叏璧?`--cmi-*`锛宍.dark` 涓嬪垏娣辩焊娴呭ⅷ銆備袱鍒?grid锛堚墹980px 鏀舵垚鍗曞垪锛夛細1 閫氭爮 鈫?2 宸?/ 4 鍙宠法涓よ 鈫?3 宸︿笅 鈫?5 閫氭爮 鈫?6 宸?/ 7 鍙筹紙绛夐珮锛夆啋 8 閫氭爮 |
+| 妯″紡鍗℃敼妯帓 | `.mode-cards` | 涓夊垪涓よ锛屾瘡鏍笺€屽浘鏍囷紜璁℃暟銆嶅湪宸︺€併€屽悕绉般€嶅湪鍙炽€佽鏄庢暣琛岋紱鎶婁笂娓哥珫闀挎潯鍘嬫垚 56px 绐勬潯锛坄order` + `flex-wrap`锛宍sf-toggle` 缂╂垚涓嶅彲鐐癸級 |
+| 銆屾暟鎹粺璁°€嶆寜閽?| 椤舵爮 `.tb-icon-btn[onclick="openDashboard()"]` | 鍐呭宸叉惉杩涢灞忥紝鎸夐挳 `display:none`锛涘脊绐楁湰浣撶暀鐫€锛堟帶鍒跺彴浠嶅彲 `openDashboard()`锛?|
+| 寮圭獥鍐呭鎷嗘垚绗?6鈥?3 鏍?| `tag === "panel"` | `bootDash()` 鍏?`openDashboard()` 鎶婂浘琛?鐑姏鍥?鏃ュ織鎷夎捣鏉ュ啀 `closeDashboard()`锛岀劧鍚?`dataCards()` 鎸夐€夋嫨鍣ㄦ妸鍧楁惉杩涘叓寮犲崱锛堣涓嬭〃锛夈€俙move()` 閲?`mode=panel` 鏃舵惉鐨勬槸鏁村潡 `.chart-panel`锛堣繛鏍囬锛夛紱鎼畬瀵规瘡寮犲崱 canvas 璋冧竴娆?`Chart.getChart(cv).draw()`鈥斺€斿悗鍙版爣绛鹃〉閲?rAF 涓嶈窇锛屽彧 `render()` 鐨勮瘽鐢诲竷浼氬仠鍦ㄧ┖鐧藉抚 |
+| 宸插弽浠ｇ殑濯掍綋搴撻粯璁ゅ睍寮€ | `tag === "panel"` | 杞藉叆鍚庤皟涓€娆?`toggleNodesCollapse()`锛宍MutationObserver` 绛夊紓姝ヨ妭鐐规覆鏌撳畬鍐嶈ˉ涓€娆★紱鎵嬪姩鏀惰捣鍚庝笉鍐嶆拺寮€ |
+| 鍗＄墖鍙崰鍐呭楂樺害 | `tag === "panel"` | `#view-nodes{align-items:start}` + 姣忓紶鏁版嵁鍗?`align-self:start`銆傚師鏉ュ畠浠?`stretch` 鍒板悓琛屾渶楂樺崱鐨勯珮搴︼紝8/11 鏍煎唴瀹瑰彧鏈?180 澶氬儚绱狅紝鍗″嵈琚媺鍒?400 澶氾紝涓嬪崐鎴叏鏄┖鐨?鈥斺€?鐪嬭捣鏉ュ氨鏄€岀粺璁¤〃绌鸿繖涔堝銆?|
+| 鎸夐挳缁熶竴璐寸焊 | `tag === "panel"` | `#view-nodes button, .tp-button, select` 涓€娆℃€ф姽骞充笂娓镐袱濂楅鏍硷紙`.btn-submit` 鐨勭传鑹插渾瑙掕兌鍥娿€乣.purge-mini` 鐨勬嫙鐗╁弻闃村奖锛夛紝缁熶竴 32px 楂樸€?2.5px 瀛椼€?px 澧ㄧ嚎銆乣2px 2px 0` 纭姇褰憋紱`select` 鍙充晶鐣?30px 闃茬澶村帇瀛椼€備箣鍓嶃€屾寜閽儚璐存浜嗐€嶅氨鏄袱绉嶉槾褰卞彔鍦ㄤ竴璧?|
+| Emby 鑺傜偣鍗¤儗鏅彲鏀?| 璁剧疆椤?`#cmiStyleCard` | 6 涓璁捐壊鍧?+ 鍙栬壊鍣?+ 鑳屾櫙鍥?URL锛屽€煎瓨 localStorage锛坄cmi.embyCardColor` / `cmi.embyCardImg`锛夛紝鍐欒繘 `--cmi-emby-bg` / `--cmi-emby-img`锛沗.emby-card` 鏀惧紑 `height:auto / max-height:none / overflow:visible`锛屽崱鐗囨寜鍐呭鎾戝紑锛屼笉鍐嶈鍥哄畾楂樺害鎴垚涓€澶х墖绌虹櫧 |
 
-几个实现细节，改的时候别踩：
+鍑犱釜瀹炵幇缁嗚妭锛屾敼鐨勬椂鍊欏埆韪╋細
 
-| 格 | 内容 | 桌面位置 | 数据来源节点 |
+| 鏍?| 鍐呭 | 妗岄潰浣嶇疆 | 鏁版嵁鏉ユ簮鑺傜偣 |
 |---|---|---|---|
-| 6 | CF 额度 + 播放来源地区 | 左 | `#cfQuotaCard`、`#cfCountryList` |
-| 7 | 请求状态 + 分时曲线（同一格里并排两块） | 右 | `#cfStatusChart`、`#cfHourChart` |
-| 8 | 播放趋势 | 左 | `#trendChart` |
-| 9 | 来源占比 | 右 | `#locationChart` |
-| 10 | 播放热力图 | 左 | `#heatmapContainer` + 标题 |
-| 11 | 节点排行 TOP5 | 右 | `#top5-simple-container` |
-| 12 | 客户端统计 | 通栏 | `#player-stats-container` |
-| 13 | 访问日志 | 通栏 | `.table-wrapper` + 标题 |
+| 6 | CF 棰濆害 + 鎾斁鏉ユ簮鍦板尯 | 宸?| `#cfQuotaCard`銆乣#cfCountryList` |
+| 7 | 璇锋眰鐘舵€?+ 鍒嗘椂鏇茬嚎锛堝悓涓€鏍奸噷骞舵帓涓ゅ潡锛?| 鍙?| `#cfStatusChart`銆乣#cfHourChart` |
+| 8 | 鎾斁瓒嬪娍 | 宸?| `#trendChart` |
+| 9 | 鏉ユ簮鍗犳瘮 | 鍙?| `#locationChart` |
+| 10 | 鎾斁鐑姏鍥?| 宸?| `#heatmapContainer` + 鏍囬 |
+| 11 | 鑺傜偣鎺掕 TOP5 | 鍙?| `#top5-simple-container` |
+| 12 | 瀹㈡埛绔粺璁?| 閫氭爮 | `#player-stats-container` |
+| 13 | 璁块棶鏃ュ織 | 閫氭爮 | `.table-wrapper` + 鏍囬 |
 
-要调顺序只改两处：`__DATA_CARDS`（格号、标题、`span`）和 CSS 里 `#view-nodes>#cmiXxxCard{grid-column:N}`；编号徽章由 `number()` 按 DOM 顺序自动重排。窄屏（≤980px）统一回落单列。
+瑕佽皟椤哄簭鍙敼涓ゅ锛歚__DATA_CARDS`锛堟牸鍙枫€佹爣棰樸€乣span`锛夊拰 CSS 閲?`#view-nodes>#cmiXxxCard{grid-column:N}`锛涚紪鍙峰窘绔犵敱 `number()` 鎸?DOM 椤哄簭鑷姩閲嶆帓銆傜獎灞忥紙鈮?80px锛夌粺涓€鍥炶惤鍗曞垪銆?
 
-| 坑 | 说明 |
+| 鍧?| 璇存槑 |
 |---|---|
-| 面板模板**没有** `</body>` | `HTML_UI` 结尾是 `<!-- NODE_SAVE_GLOW_END -->`，所以注入逻辑是 `</body>` → `</html>` → 直接接末尾，三级兜底 |
-| 站点 CSS 变量会被 `body.dark` 覆盖 | 漫画配色全部用独立前缀 `--cmi-*`，不用 `--bg/--card` 这些站内变量名，否则 `var()` 解析到深色值 |
-| 双主题 | 不再摘 `dark` 类（旧版干过）。`html[data-comic]` 与 `html[data-comic].dark` 各定义一套 `--cmi-*`，站点的 `toggleDarkMode()` 照常可用；脚本只做 `html`/`body` 的类同步 |
-| 编号徽章不放在 `::before` | 卡片在 `overflow:hidden` 下会裁掉，放开 `overflow` 又会露站点的装饰层（一块黑色块）——改成 JS 往卡片最前面插一个 `<span class="cmi-num">` |
-| 背景水印字 | 站点有 `.dm-layer` 的斜排装饰字，漫画风里多余，已 `display:none` |
-| Shadow DOM | 登录页必须这么做：落地页有大量宽泛选择器，直接把卡片塞进 `body` 会被压成一列竖排字 |
-| 头像 | 顶栏 logo 本身是上游的 `<img class="topbar-logo" src="...MAKKA_EMBY.JPG">`，所以旧版向它 `innerHTML` 插图片根本无效（这就是「头像怎么变了」）。现在直接换 `src`，原图存进 `data-cmi-orig`，加载失败自动回退 |
-| 地球只剩一半 | 上游给 canvas 内联了 `width/height:min(420px,100%)`，父级又被 `max-height` 裁。补丁改成 `#geoStage3d{aspect-ratio:1/1;max-width:320px}` + `canvas{width/height:100%}` |\n| 首屏统计一直「加载中」 | 那三组胶囊只在打开「数据统计」弹窗时才拉。补丁在首页自己拉 `/api/analytics` 与 `/api/cfusage`（失败 3.2 秒重试一次），5xx／缓存命中／被拦截／带宽 都带 `title` 说明 |\n| 想整体关掉 | 注释 `ui-patch.js` 末尾那段 `htmlResponse = ...`，重新 `node proxyhub/build-obf.mjs` 再推 |
+| 闈㈡澘妯℃澘**娌℃湁** `</body>` | `HTML_UI` 缁撳熬鏄?`<!-- NODE_SAVE_GLOW_END -->`锛屾墍浠ユ敞鍏ラ€昏緫鏄?`</body>` 鈫?`</html>` 鈫?鐩存帴鎺ユ湯灏撅紝涓夌骇鍏滃簳 |
+| 绔欑偣 CSS 鍙橀噺浼氳 `body.dark` 瑕嗙洊 | 婕敾閰嶈壊鍏ㄩ儴鐢ㄧ嫭绔嬪墠缂€ `--cmi-*`锛屼笉鐢?`--bg/--card` 杩欎簺绔欏唴鍙橀噺鍚嶏紝鍚﹀垯 `var()` 瑙ｆ瀽鍒版繁鑹插€?|
+| 鍙屼富棰?| 涓嶅啀鎽?`dark` 绫伙紙鏃х増骞茶繃锛夈€俙html[data-comic]` 涓?`html[data-comic].dark` 鍚勫畾涔変竴濂?`--cmi-*`锛岀珯鐐圭殑 `toggleDarkMode()` 鐓у父鍙敤锛涜剼鏈彧鍋?`html`/`body` 鐨勭被鍚屾 |
+| 缂栧彿寰界珷涓嶆斁鍦?`::before` | 鍗＄墖鍦?`overflow:hidden` 涓嬩細瑁佹帀锛屾斁寮€ `overflow` 鍙堜細闇茬珯鐐圭殑瑁呴グ灞傦紙涓€鍧楅粦鑹插潡锛夆€斺€旀敼鎴?JS 寰€鍗＄墖鏈€鍓嶉潰鎻掍竴涓?`<span class="cmi-num">` |
+| 鑳屾櫙姘村嵃瀛?| 绔欑偣鏈?`.dm-layer` 鐨勬枩鎺掕楗板瓧锛屾极鐢婚閲屽浣欙紝宸?`display:none` |
+| Shadow DOM | 鐧诲綍椤靛繀椤昏繖涔堝仛锛氳惤鍦伴〉鏈夊ぇ閲忓娉涢€夋嫨鍣紝鐩存帴鎶婂崱鐗囧杩?`body` 浼氳鍘嬫垚涓€鍒楃珫鎺掑瓧 |
+| 澶村儚 | 椤舵爮 logo 鏈韩鏄笂娓哥殑 `<img class="topbar-logo" src="...MAKKA_EMBY.JPG">`锛屾墍浠ユ棫鐗堝悜瀹?`innerHTML` 鎻掑浘鐗囨牴鏈棤鏁堬紙杩欏氨鏄€屽ご鍍忔€庝箞鍙樹簡銆嶏級銆傜幇鍦ㄧ洿鎺ユ崲 `src`锛屽師鍥惧瓨杩?`data-cmi-orig`锛屽姞杞藉け璐ヨ嚜鍔ㄥ洖閫€ |
+| 鍦扮悆鍙墿涓€鍗?| 涓婃父缁?canvas 鍐呰仈浜?`width/height:min(420px,100%)`锛岀埗绾у張琚?`max-height` 瑁併€傝ˉ涓佹敼鎴?`#geoStage3d{aspect-ratio:1/1;max-width:320px}` + `canvas{width/height:100%}` |\n| 棣栧睆缁熻涓€鐩淬€屽姞杞戒腑銆?| 閭ｄ笁缁勮兌鍥婂彧鍦ㄦ墦寮€銆屾暟鎹粺璁°€嶅脊绐楁椂鎵嶆媺銆傝ˉ涓佸湪棣栭〉鑷繁鎷?`/api/analytics` 涓?`/api/cfusage`锛堝け璐?3.2 绉掗噸璇曚竴娆★級锛?xx锛忕紦瀛樺懡涓紡琚嫤鎴紡甯﹀ 閮藉甫 `title` 璇存槑 |\n| 鎯虫暣浣撳叧鎺?| 娉ㄩ噴 `ui-patch.js` 鏈熬閭ｆ `htmlResponse = ...`锛岄噸鏂?`node proxyhub/build-obf.mjs` 鍐嶆帹 |

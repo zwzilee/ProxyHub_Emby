@@ -742,6 +742,19 @@ html[data-comic] body .close-x::before,
 html[data-comic] body .close-x::after,
 html[data-comic] body .ds-dock-item::before,
 html[data-comic] body .ds-dock-item::after{display:none!important;content:none!important;background:none!important;box-shadow:none!important}
+/* Emby 节点卡：底色/背景图由设置页控制；卡片默认按内容完整撑开，不再被固定高度截断 */
+html[data-comic] body .emby-card{
+  background-color:var(--cmi-emby-bg,#fff)!important;
+  background-image:var(--cmi-emby-img,none)!important;
+  background-size:cover!important;background-position:center!important;
+  height:auto!important;max-height:none!important;overflow:visible!important}
+html[data-comic] body .cmi-style-body{display:flex!important;flex-direction:column!important;gap:10px!important}
+html[data-comic] body .cmi-row{display:flex!important;align-items:center!important;gap:8px!important;flex-wrap:wrap!important}
+html[data-comic] body .cmi-lab{font-size:12.5px!important;font-weight:800!important;min-width:52px!important;color:var(--cmi-ink)!important}
+html[data-comic] body .cmi-sw{
+  width:26px!important;height:26px!important;min-height:0!important;padding:0!important;border-radius:5px!important;
+  border:2px solid var(--cmi-line)!important;box-shadow:2px 2px 0 var(--cmi-shadow)!important;cursor:pointer!important}
+html[data-comic] body .cmi-sw:hover{transform:translate(-1px,-1px)!important}
 /* 底栏：灰色胶囊容器整个去掉，只留三个主题贴纸按钮 */
 html[data-comic] body .ds-dock{
   background:none!important;border:none!important;box-shadow:none!important;
@@ -783,7 +796,7 @@ html[data-comic] body .stat-pill,html[data-comic] body .badge,html[data-comic] b
   box-shadow:2px 2px 0 var(--cmi-shadow)!important;font-weight:700!important;
 }
 html[data-comic] body .node-grid>div,html[data-comic] body .node-card,html[data-comic] body .emby-card{
-  background:var(--cmi-card)!important;border:2px solid var(--cmi-line)!important;
+  background-color:var(--cmi-emby-bg,#fff)!important;border:2px solid var(--cmi-line)!important;
   border-radius:5px!important;box-shadow:3px 3px 0 var(--cmi-shadow)!important;
 }
 html[data-comic] body .node-grid>div:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--cmi-shadow)!important}
@@ -1024,6 +1037,62 @@ const __COMIC_JS = `
     }catch(e){}
   }
 
+  /* Emby 节点卡：底色 / 背景图设置（存本机 localStorage），并让卡片按内容完整展开 */
+  function embyStyle(){
+    try{
+      var set = document.getElementById('view-settings');
+      if (!set) return;
+      var KC = 'cmi.embyCardColor', KI = 'cmi.embyCardImg';
+      var apply = function(){
+        var c = localStorage.getItem(KC) || '#ffffff';
+        var u = localStorage.getItem(KI) || '';
+        var root = document.documentElement;
+        root.style.setProperty('--cmi-emby-bg', c);
+        root.style.setProperty('--cmi-emby-img', u ? 'url("' + u.replace(/"/g, '%22') + '")' : 'none');
+      };
+      apply();
+      var card = document.getElementById('cmiStyleCard');
+      if (!card) {
+        card = document.createElement('section');
+        card.className = 'card';
+        card.id = 'cmiStyleCard';
+        card.innerHTML = '<div class="card-header"><h2>卡片与配色</h2>'
+          + '<div class="card-sub">媒体库的 Emby 卡片底色 / 背景图，存在这台浏览器里</div></div>'
+          + '<div class="cmi-style-body">'
+          + '<div class="cmi-row"><span class="cmi-lab">底色</span><span id="cmiSwatches"></span>'
+          + '<input type="color" id="cmiCardColor" value="#ffffff"></div>'
+          + '<div class="cmi-row"><span class="cmi-lab">背景图</span>'
+          + '<input type="text" id="cmiCardImg" placeholder="https://… 留空=纯色，填了就铺满卡片" style="flex:1;min-width:200px">'
+          + '<button type="button" id="cmiCardApply">应用</button>'
+          + '<button type="button" id="cmiCardReset" class="btn-ghost">重置</button></div>'
+          + '</div>';
+        var first = set.querySelector('.card');
+        if (first) set.insertBefore(card, first); else set.appendChild(card);
+        var sw = card.querySelector('#cmiSwatches');
+        [['#ffffff','纸白'],['#fff3cd','奶黄'],['#ece5d3','米灰'],['#e6f0ff','雾蓝'],['#efe6ff','淡紫'],['#e9f7ef','薄荷']].forEach(function(p){
+          var b = document.createElement('button');
+          b.type = 'button'; b.className = 'cmi-sw'; b.title = p[1]; b.style.background = p[0];
+          b.onclick = function(){ card.querySelector('#cmiCardColor').value = p[0]; localStorage.setItem(KC, p[0]); apply(); };
+          sw.appendChild(b);
+        });
+        card.querySelector('#cmiCardColor').oninput = function(e){ localStorage.setItem(KC, e.target.value); apply(); };
+        card.querySelector('#cmiCardApply').onclick = function(){
+          var u = card.querySelector('#cmiCardImg').value.trim();
+          if (u) localStorage.setItem(KI, u); else localStorage.removeItem(KI);
+          apply();
+        };
+        card.querySelector('#cmiCardReset').onclick = function(){
+          localStorage.removeItem(KC); localStorage.removeItem(KI);
+          card.querySelector('#cmiCardColor').value = '#ffffff';
+          card.querySelector('#cmiCardImg').value = '';
+          apply();
+        };
+        var sc = localStorage.getItem(KC); if (sc) card.querySelector('#cmiCardColor').value = sc;
+        var si = localStorage.getItem(KI); if (si) card.querySelector('#cmiCardImg').value = si;
+      }
+    }catch(e){}
+  }
+
   /* 「数据统计」按钮：内容已经搬进首屏，按钮只留一个入口意义，直接收起来 */
   function hideDashBtn(){
     try{
@@ -1157,7 +1226,7 @@ const __COMIC_JS = `
     [300, 900, 1800, 3200, 5200].forEach(function(ms){ setTimeout(dataCards, ms); });
   }
 
-  function layout(){ avatar(); syncTheme(); hideDashBtn(); geoCard(); mergeAccount(); bootDash(); dataCards(); number(); tips(); stats(); }
+  function layout(){ avatar(); syncTheme(); hideDashBtn(); geoCard(); mergeAccount(); embyStyle(); bootDash(); dataCards(); number(); tips(); stats(); }
 
   /* 统计胶囊在首页常驻，原来只有打开「数据统计」弹窗才会拉数据，这里自己拉一遍 */
   function stats(){
