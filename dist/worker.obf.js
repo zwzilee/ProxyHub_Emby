@@ -715,6 +715,32 @@ html[data-comic] body #view-nodes button svg,html[data-comic] body #view-nodes .
 /* 下拉框：给右侧箭头留位置，不然文字被箭头压住 */
 html[data-comic] body #view-nodes select,
 html[data-comic] body .modal-box select{padding:6px 30px 6px 10px!important;min-height:32px!important;font-size:12.5px!important}
+/* 底栏：灰色胶囊容器整个去掉，只留三个主题贴纸按钮 */
+html[data-comic] body .ds-dock{
+  background:none!important;border:none!important;box-shadow:none!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  padding:0!important;gap:10px!important;width:auto!important;max-width:none!important;
+  display:flex!important;justify-content:center!important;align-items:center!important;
+}
+html[data-comic] body .ds-dock-item{
+  flex:0 0 auto!important;min-width:112px!important;height:46px!important;
+  flex-direction:row!important;gap:8px!important;padding:0 16px!important;
+  background:var(--cmi-hi)!important;color:var(--cmi-text)!important;
+  border:2.5px solid var(--cmi-line)!important;border-radius:6px!important;
+  box-shadow:3px 3px 0 var(--cmi-shadow)!important;
+  font-size:12.5px!important;font-weight:800!important;letter-spacing:0!important;
+}
+html[data-comic] body .ds-dock-item svg{width:18px!important;height:18px!important;fill:currentColor!important}
+html[data-comic] body .ds-dock-item:hover{transform:translate(-1px,-1px)!important;box-shadow:4px 4px 0 var(--cmi-shadow)!important}
+html[data-comic] body .ds-dock-item.active,
+html[data-comic] body.dark .ds-dock-item.active{
+  background:var(--cmi-accent)!important;color:#fff!important;box-shadow:3px 3px 0 var(--cmi-shadow)!important}
+html[data-comic] body .ds-dock-item.active svg,
+html[data-comic] body .ds-dock-item.active span{fill:#fff!important;color:#fff!important}
+@media (max-width:560px){
+  html[data-comic] body .ds-dock{gap:6px!important}
+  html[data-comic] body .ds-dock-item{min-width:0!important;padding:0 10px!important;font-size:11px!important}
+}
 html[data-comic] body input,html[data-comic] body select,html[data-comic] body textarea{
   background:var(--cmi-card)!important;color:var(--cmi-text)!important;
   border:2px solid var(--cmi-line)!important;border-radius:5px!important;
@@ -771,17 +797,9 @@ html[data-comic] body #cmiGeoCard .card-header{margin-bottom:10px!important}
 #cmiAccountCard .card-header{margin-bottom:6px}
 html[data-comic] body .cmi-acc-tip{color:var(--cmi-sub)}
 
-/* 底栏不压内容 */
+/* 底栏不压内容（底栏本身的样式在上面统一处理） */
 html[data-comic] body .container{padding-bottom:16px!important}
-html[data-comic] body .page-view.active{padding-bottom:146px!important}
-html[data-comic] body .ds-dock{
-  background:var(--cmi-card)!important;border:2.5px solid var(--cmi-line)!important;
-  box-shadow:4px 4px 0 var(--cmi-shadow)!important;
-}
-html[data-comic] body .ds-dock *{color:var(--cmi-text)!important}
-html[data-comic] body .ds-dock .active,html[data-comic] body .ds-dock .ds-dock-item.active{
-  background:var(--cmi-hi)!important;color:var(--cmi-ink)!important;
-}
+html[data-comic] body .page-view.active{padding-bottom:132px!important}
 `;
 
 const __COMIC_JS = `
