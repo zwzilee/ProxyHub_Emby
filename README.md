@@ -237,3 +237,15 @@ node proxyhub/upgrade.mjs --rollback    # 回滚到上一次升级前的成品�
 | Shadow DOM | 登录页必须这么做：落地页有大量宽泛选择器，直接把卡片塞进 `body` 会被压成一列竖排字 |
 | 头像 | 顶栏 logo 本身是上游的 `<img class="topbar-logo" src="...MAKKA_EMBY.JPG">`，所以旧版向它 `innerHTML` 插图片根本无效（这就是「头像怎么变了」）。现在直接换 `src`，原图存进 `data-cmi-orig`，加载失败自动回退 |
 | 地球只剩一半 | 上游给 canvas 内联了 `width/height:min(420px,100%)`，父级又被 `max-height` 裁。补丁改成 `#geoStage3d{aspect-ratio:1/1;max-width:320px}` + `canvas{width/height:100%}` |\n| 首屏统计一直「加载中」 | 那三组胶囊只在打开「数据统计」弹窗时才拉。补丁在首页自己拉 `/api/analytics` 与 `/api/cfusage`（失败 3.2 秒重试一次），5xx／缓存命中／被拦截／带宽 都带 `title` 说明 |\n| 想整体关掉 | 注释 `ui-patch.js` 末尾那段 `htmlResponse = ...`，重新 `node proxyhub/build-obf.mjs` 再推 |
+
+---
+
+## 十一、手机 App（保号提醒）
+
+配套 APK：`proxyhub/app/EmbyProxyApp_cf-normal_v1.0.3.apk`（361,432 B，取自上游 `release/`，签名 `META-INF/EMBY.RSA`，包名 `com.makkapakka.embyproxy`）。
+
+1. 手机允许「安装未知来源应用」，装这个 APK。
+2. 打开后填面板地址 `https://emby.qwwp.us.ci`，密钥是 `ADMIN_TOKEN`。
+3. 默认地址是空的（不预置任何面板地址）。
+
+**注意**：这个 App 会调 `/api/login`、`/api/routes`、`/api/config`、`/api/watch/status`、`/api/keepalive/{status,run,notices,streamtest}`、`/api/test-notify`。当前面板 4.1.4（明文/混淆两份都 grep 过）**没有 keepalive 那组接口**，所以登录和节点列表能用，保号提醒那部分会 404。要用全功能，需要给 Worker 补一个兼容层。
