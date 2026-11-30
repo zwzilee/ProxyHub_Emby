@@ -141,6 +141,7 @@ node proxyhub/deploy.mjs --code
 | 部署报 size 超限 | 免费层单脚本 3 MiB，当前 1.61 MiB，再追加大量东西前先算体积 |
 | 打开是登录页但密码不对 | `ADMIN_TOKEN` 绑定丢了，重推 |
 | `emby.qwwp.cc.cd` 打不开 | 本机对该域名链路被 RST，换 `emby.qwwp.us.ci` |
+| 面板弹「This promise was created by a request that has since ended…」，`/api/routes`、保存节点全 500 | 上游 `ddlOnce()` 把**未完成的 Promise** 缓存在模块作用域 `ddlOnceStore`；那笔请求先结束时，后续请求再 await 它就会抛这个错，isolate 整个废掉（只能等回收）。`report-patch.js` 末尾已把 `ddlOnce` 覆盖成「只缓存已落定的结果」，不再跨请求持有 pending promise。看到这个错就重推一次换新 isolate |
 
 ## 八、上游更新怎么升（保住你自己的修改）
 

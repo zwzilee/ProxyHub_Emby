@@ -290,6 +290,21 @@ buildDailyReport = async function (env) {
   }
 };
 
+/* ── 修上游的 ddlOnce：它把「未完成的 Promise」存进模块作用域 Map，
+   一旦那次请求在 Promise 落定前结束，后续所有请求 await 这个 promise 都会抛
+   "This promise was created by a request that has since ended"，
+   整个 isolate 的 D1 调用全废（/api/routes、/api/nodes、保存节点都 500）。
+   改成只缓存「已经落定的结果」，绝不跨请求持有 pending promise。 */
+const __ddlDone = new Map();
+ddlOnce = function (key, fn) {
+  const hit = __ddlDone.get(key);
+  if (hit !== undefined) return Promise.resolve(hit);
+  return Promise.resolve().then(fn).then(function (v) {
+    __ddlDone.set(key, v === undefined ? true : v);
+    return v;
+  });
+};
+
 
 /* ==== ProxyHub 精简 UI 补丁（本地追加，混淆主体未改动）==== */
 /* ==========================================================================
