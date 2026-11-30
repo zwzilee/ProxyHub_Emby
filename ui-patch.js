@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    ProxyHub UI 补丁（追加在混淆版 worker.js 末尾，日报补丁之后）
    --------------------------------------------------------------------------
    入口：htmlResponse(request, base, tag, lg) 是模块顶层函数声明，这里保存原函数、
@@ -231,7 +231,33 @@ html[data-comic] body #view-nodes.active{
 html[data-comic] body #view-nodes>#deploy-card{grid-column:1/-1!important}
 html[data-comic] body #view-nodes>.mode-cards-card{grid-column:1!important;grid-row:2!important;align-self:stretch!important}
 html[data-comic] body #view-nodes>#cmiStatsCard{grid-column:1!important;grid-row:3!important;align-self:stretch!important}
-/* 模式卡：横排（图标+计数在左，名称在右，说明整行） */
+/* 第 5 格：数据统计（把「数据统计」弹窗里的内容搬到首页） */
+html[data-comic] body #view-nodes>#cmiDataCard{grid-column:1/-1}
+html[data-comic] body #cmiDataCard #cmiDataBody{display:grid;gap:14px}
+html[data-comic] body #cmiDataCard #cmiDataBody>div{
+  border:2px solid var(--cmi-line)!important;border-radius:6px!important;background:var(--cmi-card)!important;
+  box-shadow:2px 2px 0 var(--cmi-shadow)!important;padding:12px 14px!important;margin:0!important}
+html[data-comic] body #cmiDataCard #cmiDataBody>h3{
+  margin:2px 0 -6px!important;font-size:13.5px!important;font-weight:800!important;color:var(--cmi-ink)!important}
+html[data-comic] body #cmiDataCard .chart-panel{
+  border:2px solid var(--cmi-line)!important;border-radius:6px!important;background:var(--cmi-card)!important;
+  box-shadow:2px 2px 0 var(--cmi-shadow)!important;padding:10px 12px!important;flex:1;min-width:min(320px,100%)}
+html[data-comic] body #cmiDataCard .chart-panel canvas{max-height:180px}
+html[data-comic] body #cmiDataCard #cfQuotaBar{background:#ffd84d!important}
+html[data-comic] body #cmiDataCard #cfQuotaCard{
+  background:var(--cmi-card)!important;border:2px solid var(--cmi-line)!important;box-shadow:2px 2px 0 var(--cmi-shadow)!important}
+html[data-comic] body #cmiDataCard #cfQuotaCard>div:first-child>span{color:var(--cmi-ink)!important;font-weight:800!important}
+html[data-comic] body #cmiDataCard #cfQuotaBar{height:100%!important;background:repeating-linear-gradient(135deg,#ffd84d 0 6px,#ffe89a 6px 12px)!important}
+html[data-comic] body #cmiDataCard #cfQuotaDetail,
+html[data-comic] body #cmiDataCard #geoSummary,
+html[data-comic] body #cmiDataCard #heatmapSummary{color:var(--cmi-sub)!important}
+html[data-comic] body #cmiDataCard .table-wrapper{
+  border:2px solid var(--cmi-line)!important;border-radius:6px!important;background:var(--cmi-card)!important;
+  box-shadow:2px 2px 0 var(--cmi-shadow)!important;max-height:420px;overflow:auto}
+html[data-comic] body #cmiDataCard table th{background:var(--cmi-soft)!important;color:var(--cmi-ink)!important}
+html[data-comic] body #cmiDataCard #heatmapContainer{border:2px solid var(--cmi-line)!important;border-radius:6px!important;background:var(--cmi-card)!important;box-shadow:2px 2px 0 var(--cmi-shadow)!important}
+html[data-comic] body #cmiDataCard #top5-simple-container h3{margin:6px 0 8px!important;font-size:13px!important}
+html[data-comic] body #dashboardModal .modal-box{max-width:1000px}/* 模式卡：横排（图标+计数在左，名称在右，说明整行） */
 html[data-comic] body #view-nodes>.mode-cards-card .mode-cards{
   grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important}
 html[data-comic] body #view-nodes>.mode-cards-card .mode-cards>div{
@@ -558,7 +584,57 @@ const __COMIC_JS = `
     }catch(e){}
   }
 
-  function layout(){ avatar(); syncTheme(); hideDashBtn(); geoCard(); mergeAccount(); number(); tips(); stats(); }
+  /* ---------- 第 5 格：数据统计（原「数据统计」弹窗的全部内容） ---------- */
+  function dataCard(){
+    try{
+      var view = document.getElementById('view-nodes');
+      var modal = document.getElementById('dashboardModal');
+      if (!view || !modal) return;
+      var box = modal.querySelector('.modal-box');
+      if (!box) return;
+      var card = document.getElementById('cmiDataCard');
+      if (!card){
+        card = document.createElement('section');
+        card.className = 'card cmi-wide';
+        card.id = 'cmiDataCard';
+        card.innerHTML = '<span class="cmi-num">第 5 格</span>'
+          + '<h2 style="margin:0 0 2px">数据统计 <span style="font-size:11.5px;font-weight:600;color:var(--cmi-sub)">CF 边缘 · 播放 · 记录</span></h2>'
+          + '<div id="cmiDataBody" style="margin-top:10px"></div>';
+        view.appendChild(card);
+      }
+      /* 弹窗里残留的「访问者分布」标题与说明已由第 4 格承担，删掉避免重复 */
+      var stale = box.querySelectorAll('.cmi-geo-note, h3');
+      for (var s=0;s<stale.length;s++){
+        var el = stale[s];
+        if (el.classList.contains('cmi-geo-note') || /访问者分布|地图与流量卡片/.test(el.textContent)) {
+          if (el.parentNode) el.parentNode.removeChild(el);
+        }
+      }
+      var body = document.getElementById('cmiDataBody');
+      if (!body) return;
+      /* 把弹窗里除标题头以外的所有内容整体搬过来（幂等：已经搬过就跳过） */
+      var moved = 0;
+      var kids = [].slice.call(box.children);
+      for (var i=0;i<kids.length;i++){
+        var n = kids[i];
+        if (n.classList && n.classList.contains('modal-head')) continue;
+        if (n.parentNode !== box) continue;
+        body.appendChild(n); moved++;
+      }
+      if (moved) { try { window.closeDashboard && window.closeDashboard(); } catch(e){} modal.style.display = 'none'; }
+    }catch(e){}
+  }
+
+  function bootDash(){
+    if (bootDash.done) return;
+    bootDash.done = true;
+    /* openDashboard 里才有图表/热力图/日志的拉取与绘制；先让它跑，再立刻收起来，随后把内容搬进首页 */
+    try { window.openDashboard && window.openDashboard(); } catch(e){}
+    try { window.closeDashboard && window.closeDashboard(); } catch(e){}
+    [300, 900, 1800, 3200, 5200].forEach(function(ms){ setTimeout(dataCard, ms); });
+  }
+
+  function layout(){ avatar(); syncTheme(); hideDashBtn(); geoCard(); mergeAccount(); bootDash(); dataCard(); number(); tips(); stats(); }
 
   /* 统计胶囊在首页常驻，原来只有打开「数据统计」弹窗才会拉数据，这里自己拉一遍 */
   function stats(){
