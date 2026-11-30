@@ -11,7 +11,7 @@
 | D1 数据库 | `emby_proxy_db` · `ca9d3881-2542-483f-96b3-6c98ea8679ed` |
 | 主入口 | https://emby.qwwp.us.ci |
 | 备用入口 | https://emby.qwwp.cc.cd |
-| 管理员密码 | `ADMIN_TOKEN` = `你的ADMIN_TOKEN` |
+| 管理员密码 | `ADMIN_TOKEN` = `<你设的管理员密码>` |
 | 绑定 | `DB`(D1) · `ADMIN_TOKEN` · `CF_ACCOUNT_ID` · `CF_WORKER_NAME` · `CF_API_TOKEN` · `CF_ZONE_ID` · `REPORT_HOST`(默认 `emby`) |
 | Cron | `0 * * * *` |
 | 兼容日期 | 2026-11-01 |
@@ -110,9 +110,9 @@ node proxyhub/build-obf.mjs --test
 node _ph/test-obf.mjs          # 看排版，末尾会打印长度（上限 4096）
 
 # 3. 推上线
-$env:CF_API_TOKEN='cfat_你的部署Token'
+$env:CF_API_TOKEN='<你的部署token，cfat_...>'
 $env:CF_ACCOUNT_ID='e66b7eda9e3c215e23044e48230c048b'
-$env:ADMIN_TOKEN='你的ADMIN_TOKEN'
+$env:ADMIN_TOKEN='<你设的管理员密码>'
 $env:DB_ID='ca9d3881-2542-483f-96b3-6c98ea8679ed'
 node proxyhub/deploy.mjs --code
 ```
@@ -180,7 +180,7 @@ node proxyhub/upgrade.mjs --rollback    # 回滚到上一次升级前的成品�
 
 以前绑进 Worker 的是账号级部署 token，权限过大。现在 Worker 里绑的是专用 token：
 
-**`emby-proxy-deploy`** · `cfat_你的部署Token`（id `8d3d4c5bd073b18cf013c6f9b81dbe1b`）
+**`emby-proxy-deploy`** · `<你的部署token，cfat_...>`（id `8d3d4c5bd073b18cf013c6f9b81dbe1b`）
 
 | 范围 | 资源 | 权限 |
 |---|---|---|
