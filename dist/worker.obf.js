@@ -579,7 +579,7 @@ html[data-comic] body .card-sub{color:var(--cmi-sub)!important;font-weight:600!i
 /* 网格：两列，间距收紧；右列地图跨行，第 6/7 格并排，第 8 格通栏 */
 html[data-comic] body #view-nodes.active{
   display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr)!important;
-  gap:14px!important;align-items:start!important;
+  gap:10px!important;align-items:start!important;
 }
 html[data-comic] body #view-nodes>#deploy-card{grid-column:1/-1!important}
 html[data-comic] body #view-nodes>.mode-cards-card{grid-column:1!important;grid-row:2!important;align-self:start!important}
@@ -612,7 +612,7 @@ html[data-comic] body #view-nodes>.card{min-width:0!important;max-width:100%!imp
 html[data-comic] body #heatmapContainer,
 html[data-comic] body #heatmapGrid{max-width:100%!important;overflow-x:auto!important;min-width:0!important}
 html[data-comic] body #view-nodes .table-wrapper{max-width:100%!important;overflow-x:auto!important}
-html[data-comic] body .cmi-data-body{display:grid;gap:10px}
+html[data-comic] body .cmi-data-body{display:grid;gap:8px}
 html[data-comic] body .cmi-data-body>div{
   border:2px solid var(--cmi-line)!important;border-radius:6px!important;background:var(--cmi-card)!important;
   box-shadow:2px 2px 0 var(--cmi-shadow)!important;padding:10px 12px!important;margin:0!important}
@@ -1106,9 +1106,9 @@ const __COMIC_JS = `
     { id:'cmiDataCard',   num:'第 6 格',  title:'CF 额度与来源',   sub:'免费额度 · 播放来源地区',   span:'left'  },
     { id:'cmiStatusCard', num:'第 7 格',  title:'请求状态与分时',   sub:'状态码占比 · 24 小时曲线',  span:'right' },
     { id:'cmiTrendCard',  num:'第 8 格',  title:'播放趋势',       sub:'过去 7 天并发',           span:'left'  },
-    { id:'cmiPieCard',    num:'第 9 格',  title:'来源占比',       sub:'请求来源分布',            span:'right' },
+    { id:'cmiTop5Card',   num:'第 9 格',  title:'节点排行',       sub:'播放次数 TOP5',           span:'right' },
     { id:'cmiHeatCard',   num:'第 10 格', title:'播放热力图',     sub:'7 天 × 24 小时',          span:'left'  },
-    { id:'cmiTop5Card',   num:'第 11 格', title:'节点排行',       sub:'播放次数 TOP5',           span:'right' },
+    { id:'cmiPieCard',    num:'第 11 格', title:'来源占比',       sub:'请求来源分布',            span:'right' },
     { id:'cmiPlayerCard', num:'第 12 格', title:'客户端统计',     sub:'播放器分布',              span:'full'  },
     { id:'cmiLogCard',    num:'第 13 格', title:'访问日志',       sub:'最近请求记录',            span:'full'  }
   ];
