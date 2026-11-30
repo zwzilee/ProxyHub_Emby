@@ -240,6 +240,16 @@ node proxyhub/upgrade.mjs --rollback    # 回滚到上一次升级前的成品�
 
 ---
 
+
+## 十一A、日报机器人（TG 群日报）在哪设
+
+- 顶栏那架纸飞机（#tgEntryBtn，title「TG 签到」）是**签到面板**，不是日报设置。
+- 真正的日报设置：**设置 → 第一张卡「数据日报机器人」**（#cmiTgCard）：启用开关 / 发送时间（0–23，北京时间）/ Chat ID / Bot Token / 保存 / 立即发送日报 / 发送测试消息。
+- 写库走 POST /api/account，注意后端把日报配置**嵌在 notify 对象里**（data.notify.tgGroupEnabled / tgGroupChatId / tgGroupHour / tgGroupBotToken）；平铺传会被当成改密码，报「密码至少 4 位」。
+- Bot Token 传 ******** 表示保留原值。
+- chat not found = 没给 bot 发过 /start（私聊），或者没把它拉进群。
+- 上游的账户设置弹窗（#accountModal）在本项目里保持隐藏：打开它会卡死渲染（实测），账号/通知内容都已并进设置页。
+
 ## 十一、手机 App（保号提醒）
 
 配套 APK：`proxyhub/app/EmbyProxyApp_cf-normal_v1.0.3.apk`（361,432 B，取自上游 `release/`，签名 `META-INF/EMBY.RSA`，包名 `com.makkapakka.embyproxy`）。
