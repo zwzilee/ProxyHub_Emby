@@ -230,3 +230,23 @@ ddlOnce = function (key, fn) {
     return v;
   });
 };
+
+
+/* 测试消息文案换成当前日报格式（上游那句是老的“节点TOP10/播放器前五/地区前五”） */
+const __tgSendBase = sendTgGroup;
+sendTgGroup = async function(cfg, text){
+  try {
+    if (typeof text === 'string' && text.indexOf('TG 群机器人日报测试成功') !== -1) {
+      text = [
+        '✅ 日报机器人已连通',
+        '每天按设定时间（北京时间）自动推送',
+        '',
+        '内容：今日概览（播放 / 活跃节点 / 独立访客）',
+        '· 流量使用量：今日 / 近 7 天 / 近 15 天 / 近 30 天（含环比）',
+        '· 节点 TOP10 · 播放器 TOP5 · 地区 TOP5',
+        '新版本发布也会同步推送'
+      ].join('\n');
+    }
+  } catch (e) {}
+  return __tgSendBase(cfg, text);
+};
