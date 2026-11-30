@@ -209,7 +209,7 @@ node proxyhub/upgrade.mjs --rollback    # 回滚到上一次升级前的成品�
 | 已反代的媒体库默认展开 | `tag === "panel"` | 载入后调一次 `toggleNodesCollapse()`，`MutationObserver` 等异步节点渲染完再补一次；手动收起后不再撑开 |
 | 卡片只占内容高度 | `tag === "panel"` | `#view-nodes{align-items:start}` + 每张数据卡 `align-self:start`。原来它们 `stretch` 到同行最高卡的高度，8/11 格内容只有 180 多像素，卡却被拉到 400 多，下半截全是空的 —— 看起来就是「统计表空这么多」 |
 | 按钮统一贴纸 | `tag === "panel"` | `#view-nodes button, .tp-button, select` 一次性抹平上游两套风格（`.btn-submit` 的紫色圆角胶囊、`.purge-mini` 的拟物双阴影），统一 32px 高、12.5px 字、2px 墨线、`2px 2px 0` 硬投影；`select` 右侧留 30px 防箭头压字。之前「按钮像贴歪了」就是两种阴影叠在一起 |
-| Emby 节点卡背景可改 | 设置页 `#cmiStyleCard` | 6 个预设色块 + 取色器 + 背景图 URL，值存 localStorage（`cmi.embyCardColor` / `cmi.embyCardImg`），写进 `--cmi-emby-bg` / `--cmi-emby-img`；`.emby-card` 放开 `height:auto / max-height:none / overflow:visible`，卡片按内容撑开，不再被固定高度截成一大片空白 |
+| Emby 节点卡背景（每张卡各自） | 「添加 / 编辑节点」抽屉底部 `#cmiLookSec` | 6 个预设色块 + 取色器 + 背景图 URL，点「应用」按 `data-prefix` 存进 localStorage `cmi.card.<prefix>`，卡片立刻变色并弹黄色小提示；「清除」恢复纸底。`paintCards()` 每次 layout 按 prefix 重新上色，换设备就没了（纯浏览器本地） |
 
 几个实现细节，改的时候别踩：
 

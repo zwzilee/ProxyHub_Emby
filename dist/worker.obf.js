@@ -749,6 +749,20 @@ html[data-comic] body .emby-card{
   background-size:cover!important;background-position:center!important;
   height:auto!important;max-height:none!important;overflow:visible!important}
 html[data-comic] body .cmi-style-body{display:flex!important;flex-direction:column!important;gap:10px!important}
+/* 节点抽屉里的「卡片外观」 */
+html[data-comic] body .cmi-look{margin-top:14px!important;padding-top:12px!important;border-top:1px dashed var(--cmi-line)!important}
+html[data-comic] body .cmi-look p{margin:0 0 8px!important;font-size:12px!important;color:var(--cmi-sub)!important}
+html[data-comic] body .cmi-look-row{display:flex!important;align-items:center!important;gap:8px!important;flex-wrap:wrap!important;margin-bottom:8px!important}
+/* 轻提示 */
+#cmiToast{
+  position:fixed!important;left:50%!important;bottom:96px!important;transform:translate(-50%,14px)!important;
+  padding:9px 16px!important;border:2px solid #14110f!important;border-radius:6px!important;
+  background:#ffd84d!important;color:#14110f!important;font:800 13px/1.3 system-ui,sans-serif!important;
+  box-shadow:3px 3px 0 #14110f!important;opacity:0!important;pointer-events:none!important;
+  transition:opacity .18s,transform .18s!important;z-index:99999!important}
+#cmiToast.on{opacity:1!important;transform:translate(-50%,0)!important}
+/* 账户弹窗的内容已经搬进设置页，遮罩留着只会挡视线 */
+html[data-comic] body #accountModal{display:none!important}
 html[data-comic] body .cmi-row{display:flex!important;align-items:center!important;gap:8px!important;flex-wrap:wrap!important}
 html[data-comic] body .cmi-lab{font-size:12.5px!important;font-weight:800!important;min-width:52px!important;color:var(--cmi-ink)!important}
 html[data-comic] body .cmi-sw{
@@ -1038,59 +1052,116 @@ const __COMIC_JS = `
   }
 
   /* Emby 节点卡：底色 / 背景图设置（存本机 localStorage），并让卡片按内容完整展开 */
-  function embyStyle(){
+  /* 轻提示：贴纸风格，冒一下自己消失 */
+  function cmiToast(msg){
     try{
-      var set = document.getElementById('view-settings');
-      if (!set) return;
-      var KC = 'cmi.embyCardColor', KI = 'cmi.embyCardImg';
-      var apply = function(){
-        var c = localStorage.getItem(KC) || '#ffffff';
-        var u = localStorage.getItem(KI) || '';
-        var root = document.documentElement;
-        root.style.setProperty('--cmi-emby-bg', c);
-        root.style.setProperty('--cmi-emby-img', u ? 'url("' + u.replace(/"/g, '%22') + '")' : 'none');
-      };
-      apply();
-      var card = document.getElementById('cmiStyleCard');
-      if (!card) {
-        card = document.createElement('section');
-        card.className = 'card';
-        card.id = 'cmiStyleCard';
-        card.innerHTML = '<div class="card-header"><h2>卡片与配色</h2>'
-          + '<div class="card-sub">媒体库的 Emby 卡片底色 / 背景图，存在这台浏览器里</div></div>'
-          + '<div class="cmi-style-body">'
-          + '<div class="cmi-row"><span class="cmi-lab">底色</span><span id="cmiSwatches"></span>'
-          + '<input type="color" id="cmiCardColor" value="#ffffff"></div>'
-          + '<div class="cmi-row"><span class="cmi-lab">背景图</span>'
-          + '<input type="text" id="cmiCardImg" placeholder="https://… 留空=纯色，填了就铺满卡片" style="flex:1;min-width:200px">'
-          + '<button type="button" id="cmiCardApply">应用</button>'
-          + '<button type="button" id="cmiCardReset" class="btn-ghost">重置</button></div>'
-          + '</div>';
-        var first = set.querySelector('.card');
-        if (first) set.insertBefore(card, first); else set.appendChild(card);
-        var sw = card.querySelector('#cmiSwatches');
+      var t = document.getElementById('cmiToast');
+      if (!t){ t = document.createElement('div'); t.id = 'cmiToast'; document.body.appendChild(t); }
+      t.textContent = msg;
+      t.classList.add('on');
+      clearTimeout(cmiToast._t);
+      cmiToast._t = setTimeout(function(){ t.classList.remove('on'); }, 1700);
+    }catch(e){}
+  }
+
+  /* 每张 Emby 卡片各自的底色/背景图：localStorage 里存 cmi.card.<prefix> */
+  function cardKey(pre){ return 'cmi.card.' + (pre || ''); }
+  function cardStyleOf(pre){
+    var raw = localStorage.getItem(cardKey(pre));
+    if (!raw) return null;
+    try{ var o = JSON.parse(raw); return (o && (o.c || o.i)) ? o : null; }catch(e){ return null; }
+  }
+  function paintCards(){
+    try{
+      document.querySelectorAll('.emby-card').forEach(function(card){
+        var pre = (card.getAttribute('data-prefix') || ((card.querySelector('.card-prefix') || {}).textContent || '')).trim().replace(/^[/]+|[/]+$/g, '');
+        var o = cardStyleOf(pre);
+        var st = card.style;
+        if (o){
+          st.setProperty('background-color', o.c || 'transparent', 'important');
+          st.setProperty('background-image', o.i ? 'url("' + String(o.i).replace(/"/g, '%22') + '")' : 'none', 'important');
+          st.setProperty('background-size', 'cover', 'important');
+          st.setProperty('background-position', 'center', 'important');
+        }else{
+          st.removeProperty('background-color');
+          st.removeProperty('background-image');
+          st.removeProperty('background-size');
+          st.removeProperty('background-position');
+        }
+      });
+    }catch(e){}
+  }
+  function lookPrefix(){
+    var p = (document.getElementById('prefix') || {}).value || '';
+    p = p.trim().replace(/^[/]+|[/]+$/g, '');
+    if (!p){
+      var old = (document.getElementById('oldPrefix') || {}).value || '';
+      p = old.trim().replace(/^[/]+|[/]+$/g, '');
+    }
+    return p;
+  }
+
+  /* 「添加 / 编辑节点」抽屉里的「卡片外观」一块 */
+  function cardLook(){
+    try{
+      var zone = document.querySelector('#nodeModal .node-drawer-scroll');
+      if (!zone) return;
+      var box = document.getElementById('cmiLookSec');
+      if (!box){
+        box = document.createElement('div');
+        box.id = 'cmiLookSec';
+        box.className = 'cmi-look';
+        box.innerHTML = '<h3 class="node-drawer-section-title">卡片外观</h3>'
+          + '<p>只影响这台浏览器里这张卡片，按短路径后缀保存；留空即默认纸底。</p>'
+          + '<div class="cmi-look-row" id="cmiLookSw"></div>'
+          + '<div class="cmi-look-row"><span class="cmi-lab">底色</span>'
+          + '<input type="color" id="cmiLookColor" value="#ffffff">'
+          + '<span class="cmi-lab">背景图</span>'
+          + '<input type="text" id="cmiLookImg" placeholder="https://… 留空=纯色"></div>'
+          + '<div class="cmi-look-row"><button type="button" id="cmiLookApply">应用</button>'
+          + '<button type="button" id="cmiLookClear" class="btn-ghost">清除</button>'
+          + '<span id="cmiLookHint" class="cmi-lab" style="font-weight:500"></span></div>';
+        zone.appendChild(box);
+        var sw = box.querySelector('#cmiLookSw');
         [['#ffffff','纸白'],['#fff3cd','奶黄'],['#ece5d3','米灰'],['#e6f0ff','雾蓝'],['#efe6ff','淡紫'],['#e9f7ef','薄荷']].forEach(function(p){
           var b = document.createElement('button');
           b.type = 'button'; b.className = 'cmi-sw'; b.title = p[1]; b.style.background = p[0];
-          b.onclick = function(){ card.querySelector('#cmiCardColor').value = p[0]; localStorage.setItem(KC, p[0]); apply(); };
+          b.onclick = function(){ box.querySelector('#cmiLookColor').value = p[0]; };
           sw.appendChild(b);
         });
-        card.querySelector('#cmiCardColor').oninput = function(e){ localStorage.setItem(KC, e.target.value); apply(); };
-        card.querySelector('#cmiCardApply').onclick = function(){
-          var u = card.querySelector('#cmiCardImg').value.trim();
-          if (u) localStorage.setItem(KI, u); else localStorage.removeItem(KI);
-          apply();
+        box.querySelector('#cmiLookApply').onclick = function(){
+          var pre = lookPrefix();
+          if (!pre){ cmiToast('先填短路径后缀，再点应用'); return; }
+          localStorage.setItem(cardKey(pre), JSON.stringify({ c: box.querySelector('#cmiLookColor').value, i: box.querySelector('#cmiLookImg').value.trim() }));
+          paintCards();
+          cmiToast('已保存 /' + pre + ' 的卡片外观');
         };
-        card.querySelector('#cmiCardReset').onclick = function(){
-          localStorage.removeItem(KC); localStorage.removeItem(KI);
-          card.querySelector('#cmiCardColor').value = '#ffffff';
-          card.querySelector('#cmiCardImg').value = '';
-          apply();
+        box.querySelector('#cmiLookClear').onclick = function(){
+          var pre = lookPrefix();
+          if (!pre){ cmiToast('先填短路径后缀'); return; }
+          localStorage.removeItem(cardKey(pre));
+          box.querySelector('#cmiLookColor').value = '#ffffff';
+          box.querySelector('#cmiLookImg').value = '';
+          paintCards();
+          cmiToast('已清除，恢复默认底色');
         };
-        var sc = localStorage.getItem(KC); if (sc) card.querySelector('#cmiCardColor').value = sc;
-        var si = localStorage.getItem(KI); if (si) card.querySelector('#cmiCardImg').value = si;
+      }
+      var hint = box.querySelector('#cmiLookHint');
+      var dlg = document.getElementById('nodeModal');
+      if (dlg && dlg.open && hint){
+        var pre = lookPrefix();
+        var o = pre ? cardStyleOf(pre) : null;
+        hint.textContent = pre ? ('当前：' + (o ? '已有自定义' : '默认')) : '（填了后缀后生效）';
+        var col = box.querySelector('#cmiLookColor'), img = box.querySelector('#cmiLookImg');
+        if (o && document.activeElement !== img) img.value = o.i || '';
+        if (o && o.c && document.activeElement !== col) col.value = o.c;
       }
     }catch(e){}
+  }
+
+  function embyStyle(){
+    paintCards();
+    cardLook();
   }
 
   /* 「数据统计」按钮：内容已经搬进首屏，按钮只留一个入口意义，直接收起来 */
