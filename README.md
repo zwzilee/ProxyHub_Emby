@@ -13,7 +13,7 @@
 | 备用入口 | https://emby.qwwp.cc.cd |
 | 管理员密码 | `ADMIN_TOKEN` = `<你设的管理员密码>` |
 | 绑定 | `DB`(D1) · `ADMIN_TOKEN` · `CF_ACCOUNT_ID` · `CF_WORKER_NAME` · `CF_API_TOKEN` · `CF_ZONE_ID` · `REPORT_HOST`(默认 `emby`) |
-| 绑定 `CF_DOMAIN` | 「测速与 DNS」页要用的记录名，默认 `emby2.qwwp.us.ci`（走 Worker 路由 + 普通 CNAME，记录可写；自定义域那条 AAAA 是只读的，别用）；想换改成 `deploy.mjs` 里的 `CF_DOMAIN_BIND`（或环境变量）后重推 |
+| 绑定 `CF_DOMAIN` | 「测速与 DNS」页要用的记录名，默认 `emby.qwwp.us.ci`（走 Worker 路由 + 普通 CNAME，记录可写；不要用自定义域，那条 AAAA 是只读的）；想换改成 `deploy.mjs` 里的 `CF_DOMAIN_BIND`（或环境变量）后重推 |
 | Cron | `0 * * * *` |
 | 兼容日期 | 2026-11-01 |
 | 版本 | 4.1.4（混淆版内容与 `明文/worker.js` 同一份代码） |
