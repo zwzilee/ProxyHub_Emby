@@ -1,187 +1,221 @@
-﻿# ProxyHub_Emby（二改版）
+﻿# ProxyHub_Emby 部署与日报说明（混淆版）
 
-在 [MakkaPakka518/ProxyHub_Emby](https://github.com/MakkaPakka518/ProxyHub_Emby) **v4.1.4** 基础上做的二改，主线只有三件事：
+更新时间：2026-11-30 · 部署的是**混淆版**（官方根目录 `worker.js` 原样，仅末尾追加日报补丁）
 
-1. **部署形态换成上游的混淆版**（根 `worker.js`，1,676,766 字节那份），不碰正文，所有改动都在文件末尾追加同名覆盖；
-2. **日报重做**：加上「今日 / 近 7 天 / 近 15 天 / 近 30 天」的流量使用量（GB），今日与昨日对比带涨跌幅；
-3. **界面重做**：登录页换成独立设计的卡片页，后台面板做成不规则四格漫画风，3D 访问者地图直接嵌进面板。
+## 一、线上现状
 
-> 上游没有在仓库里放 LICENSE 文件，本项目仅作二改留档，授权状况以上游为准；请自行判断使用范围。
+| 项 | 值 |
+|---|---|
+| Worker 名 | `emby-proxy` |
+| 脚本体积 | 1,696,228 B ≈ 1.62 MiB（免费层上限 3 MiB） |
+| D1 数据库 | `emby_proxy_db` · `ca9d3881-2542-483f-96b3-6c98ea8679ed` |
+| 主入口 | https://emby.qwwp.us.ci |
+| 备用入口 | https://emby.qwwp.cc.cd |
+| 管理员密码 | `ADMIN_TOKEN` = `你的ADMIN_TOKEN` |
+| 绑定 | `DB`(D1) · `ADMIN_TOKEN` · `CF_ACCOUNT_ID` · `CF_WORKER_NAME` · `CF_API_TOKEN` · `CF_ZONE_ID` · `REPORT_HOST`(默认 `emby`) |
+| Cron | `0 * * * *` |
+| 兼容日期 | 2026-11-01 |
+| 版本 | 4.1.4（混淆版内容与 `明文/worker.js` 同一份代码） |
 
----
+> 本机对 `*.qwwp.cc.cd` 有链路 RST，日常用 `emby.qwwp.us.ci`。
 
-## 一、和上游的区别
+## 二、为什么要「追加补丁」而不是改混淆代码
 
-| 项目 | 上游 v4.1.4 | 本项目 |
-| --- | --- | --- |
-| 部署文件 | `worker.js`（混淆）/ `明文/worker.js` | `dist/worker.obf.js`（混淆主体 + 两个补丁） |
-| 日报内容 | 播放次数 / 节点 / 播放器 / 地区 | 上述 + **流量 GB（今日·7 天·15 天·30 天）+ 今日 vs 昨日涨跌幅** |
-| 登录页 | 站内弹窗 `#lm` | 独立登录页：纯色深底 + 居中卡片 + 绿色主按钮（Emby 风格，Shadow DOM 隔离） |
-| 面板风格 | 上游默认 UI | 不规则漫画格子：网点底、墨线硬投影、编号徽章，**日/夜双主题都适配** |
-| 访问者 3D 地图 | 在「数据统计」弹窗里 | 首屏右侧常驻（正方形画布，不裁切）；流量/请求胶囊搬到首屏「流量与请求」格 |
-| 设置入口 | 点头像开「账户设置」弹窗 + 「控制面板」页 | **合并成一处**：点头像直接进「控制面板」，账户/头像并入该页首卡 |
-| 部署脚本 | 无 | `deploy.mjs`（推脚本/建 D1/绑域/绑 cron）、`upgrade.mjs`（跟上游升级）、`build-obf.mjs`（重拼） |
+混淆版里所有字符串都进了 `_0x` 字典表，直接改文字等于改编码后的表，几乎不可能改对；但混淆器**没有重命名顶层函数**（`buildDailyReport`、`playerNameFromUA`、`sendTgGroup` 都还在）。
 
-改动不落在混淆正文里：`report-patch.js` 和 `ui-patch.js` 追加在文件末尾，用**同名赋值**覆盖 `buildDailyReport()` 与 `htmlResponse()`（这两个在上游混淆版里始终是模块顶层的函数声明，可被重新赋值）。
+于是做法是：`worker.obf.js` = 混淆主体（一个字节没动）+ 文件末尾一段明文补丁。补丁里用同名赋值替换实现：
 
----
-
-## 二、文件结构
-
-```
-dist/worker.obf.js     部署用单文件（混淆主体 + 日报补丁 + 界面补丁，1.7 MiB）
-src/worker.base.js     上游混淆主体原样（打补丁的底座，升级时替换这个）
-report-patch.js        日报补丁（buildDailyReport 全量重写）
-ui-patch.js            界面补丁（登录页 + 漫画面板 + 地图格子 + 设置合并）
-build-obf.mjs          拼装：src/worker.base.js + 两个补丁 → dist/worker.obf.js
-deploy.mjs             部署：推脚本 / 建 D1 / 绑自定义域 / 绑 cron
-upgrade.mjs            跟上游升级：拉新版 → 锚点体检 → 重拼 → 可选部署
+```js
+buildDailyReport = async function (env) { /* 新日报全文 */ };
 ```
 
-运行环境：Node 18+（用到 `fetch`、`import.meta.dirname`，建议 Node 20/22）。
+`async function buildDailyReport(env)` 是模块顶层的函数声明，属于可重新赋值的绑定；上游所有调用点（`maybeSendTgGroupDaily`、`POST /api/tg-group-send-report`）自动走新实现，混淆部分不受影响，也不依赖任何被压缩的局部变量名。
 
----
+补丁里唯一复用的内部函数是 `playerNameFromUA(ua)`（解析客户端 UA → 播放器名），其余 SQL、格式化、Cloudflare 查询全部自带。
 
-## 三、快速开始
+## 三、日报现在长这样
 
-### 1. 准备 Cloudflare 侧的东西
-
-- 一个 Workers 可用的账号，和一个已验证的**自定义域名**（Workers 的 `*.workers.dev` 在国内经常不通，建议直接绑自定义域）。
-- 一个 API Token（至少需要）：
-  - 账户级：Workers Scripts:Edit、D1:Edit
-  - 区域级（你的 zone）：Workers Routes:Edit、Zone Settings:Read
-- 一个 D1 数据库（`deploy.mjs` 会自动建，也可以自己建）。
-
-### 2. 用脚本一键部署（推荐）
-
-```powershell
-$env:CF_API_TOKEN='你的 token'
-$env:CF_ACCOUNT_ID='你的 account id'
-$env:ADMIN_TOKEN='自己定一个后台密码，登录用'
-$env:SCRIPT_NAME='emby-proxy'          # Worker 名字，默认 emby-proxy
-$env:DB_NAME='emby_proxy_db'           # D1 名字，默认 emby_proxy_db
-$env:HOSTS='emby.你的域名.com'          # 要绑的自定义域，多个用逗号
-node deploy.mjs
-```
-
-脚本会：建 D1（已存在就复用）→ 推 `dist/worker.obf.js` → 绑自定义域 → 绑 `0 * * * *` 的 cron。之后只改代码重推，加 `--code`：
-
-```powershell
-node deploy.mjs --code
-```
-
-### 3. 手工部署（不想用脚本）
-
-1. Cloudflare 控制台 → Workers & Pages → 新建 Worker → 把 `dist/worker.obf.js` 的内容整体粘进去（或在本地 `wrangler deploy dist/worker.obf.js --name emby-proxy`）。
-2. 绑定 D1：变量名 `DB`。
-3. 添加变量：`ADMIN_TOKEN`（后台密码，必填）。
-4. 想用流量统计就再加：`CF_ACCOUNT_ID`、`CF_API_TOKEN`（要有 Zone Analytics:Read）、`CF_ZONE_ID`、`REPORT_HOST`（统计哪个子域，默认 `emby`）。
-5. Settings → Triggers 加 cron `0 * * * *`（日报与巡检靠它）。
-6. Settings → Domains & Routes 绑自定义域。
-
-### 4. 第一次登录
-
-浏览器打开你的域名 → 输入 `ADMIN_TOKEN` 里的密码 → 进面板。
-
-登录页是独立设计的：左边标题 + 收藏夹示意卡，右边白卡（头像、密码、登录有效期、紫色登录按钮）。有效期下拉选 1 天 / 7 天 / 30 天，决定 cookie 寿命。
-
----
-
-## 四、日报怎么配
-
-日报走 Telegram 群，配置存在 D1 的 `app_config` 表，键名 `tg_group_settings`：
-
-```json
-{ "enabled": true, "botToken": "123456:ABC...", "chatId": "-1001234567890", "hour": 9 }
-```
-
-- `hour` 是发送小时（0–23，按 Worker 运行的 UTC 时区算，注意换算）。
-- cron 每小时跑一次，命中 `hour` 才发；发过当天就记在 `tg_group_daily_sent`，同一日期不会重复发。
-- 手动试：面板里点「发送日报」/ 直接请求 `POST /api/tg-group-send-report`（带登录 cookie）。
-- Bot 要先把机器人拉进群并给发言权限；`chatId` 用负数群 ID。
-
-**日报长这样**（本次重做的部分加粗）：
+真实渲染（本地 `node:sqlite` 灌数据 + 真实 Cloudflare API 查流量）：
 
 ```
-🎬 ProxyHub 日报 · 11-30 周一
+🎬 Emby 反代 · 今日日报
+📅 2026-11-30 周一（北京时间）
 
 📈 今日概览
-播放 1,284 次（昨日 1,102，+16.5%）
-活跃节点 6 / 共 9 · 独立访客 312
+· 播放总次数：5,381 次　昨日 3,767 次　▲ 42.8%
+· 活跃节点：5 / 5 个
+· 独立访客：167 人（请求 299 次）
+· 人均播放：32.2 次
 
 💾 流量使用量
-今日 23.46 GB（昨日 21.02，+11.6%）
-近 7 天 158.3 GB · 近 15 天 341.7 GB · 近 30 天 702.9 GB
+· 今日：0.67 GB　昨日 0.52 GB　▲ 28.8%
+· 近 7 天：4.13 GB
+· 近 15 天：8.60 GB
+· 近 30 天：15.42 GB
 
-🔥 节点 TOP10
-1. 主线路 · 612 次（47.7%）
-...
+🔥 节点播放 TOP10
+1. 家里主库  4,120 次 · 76.6%
+2. NAS 备份  980 次 · 18.2%
 
 📺 播放器 TOP5
+1. Emby  120 次 · 40.1%
+2. Infuse  110 次 · 36.8%
+
 🌍 地区 TOP5
+1. 北京 ▰▰▰▰▰▰▰▰▰▰ 90 次 · 30.1%
+2. 广东 ▰▰▰▰▰▰▰▰▰▰ 90 次 · 30.1%
+3. 美国 ▰▰▰▰▰▰▰▰▰▰ 89 次 · 29.8%
+
+────────────
+口径：播放与访客取自本面板数据库；流量为 Cloudflare 边缘响应字节，按北京时间整日切分、含今日实时；不足 1 GB 自动用 MB/KB 显示。
 ```
 
-流量数字来自 Cloudflare GraphQL（`httpRequestsAdaptiveGroups`），按 `REPORT_HOST` 前缀过滤，只统计你的子域。窗口按「今天（含当前小时）+ 昨天 + 第 2–6 天 + 第 7–14 天 + 第 15–29 天」五段累加，这样 7/15/30 天一定单调递增（直接查 30 天会漏掉当天未走完的小时）。
+（上面流量数字是为了看清格式编的示意值；实际值以线上为准。）
 
----
+### 使用量怎么算的
 
-## 五、界面改了什么
+| 项 | 做法 |
+|---|---|
+| 数据源 | Cloudflare GraphQL `httpRequestsAdaptiveGroups.sum.edgeResponseBytes`（边缘响应字节 = 真实出网流量） |
+| 时间窗 | 今天 0 点至今、昨天整日、第 2~6 天、第 7~14 天、第 15~29 天，五段**互不重叠**再累加成 7 / 15 / 30 天 |
+| 为什么要分段 | 宽时间窗的 Adaptive 查询只统计「完整小时」，而「今天」含当前没走完的小时；直接查 30 天会出现「30 天比今天还小」这种鬼数据。改成分段累加后天然单调，也不会重复计 |
+| 只算本服务 | 过滤 `clientRequestHTTPHost_like: "emby%"`（同 zone 里还有 telegram、iii 等服务，不滤会把别人的流量算进来） |
+| 昨日对比 | 今日 vs 昨日，涨幅 `▲ x.x%`、跌幅 `▼ x.x%`、昨日为 0 时显示「（昨日无数据）」 |
+| 播放次数对比 | `request_stats` 里今天与昨天两行的 `SUM(count)` 直接比 |
+| 失败兜底 | 没绑 `CF_API_TOKEN` / `CF_ZONE_ID` 时写「缺少 CF_API_TOKEN / CF_ZONE_ID」；查询报错写「Cloudflare Analytics 查询失败」，日报其余部分照发 |
 
-| 位置 | 变化 |
-| --- | --- |
-| 登录页 | 独立覆盖层，Shadow DOM 隔离，与面板同一套四格漫画风：纸底网点、墨线卡片 + 硬投影、「第 1 格」徽章、黄色贴纸按钮；深色下自动切深纸浅墨。头像在 `ui-patch.js` 顶部 `__AVATAR`，登录失败原地回显 |
-| 面板布局 | 两列 grid：第 1 格通栏；左侧「模式选择」（**三列两行的横排卡**）+「流量与请求」，右侧「访问者分布」跨两行；媒体库整行。左列卡片 `align-self:stretch`，不会在右侧地图更高时留下空洞 |
-| 主题 | 颜色全部走 `--cmi-*`：`html[data-comic]` 是纸白墨线，`html[data-comic].dark` 是深纸浅墨。站点的 `toggleDarkMode()` 照常可用，不用改脚本 |
-| 地图 | 画布容器 `aspect-ratio:1/1` + `max-width:320px`，`width/height:100%` 覆盖内联尺寸，地球不再被裁成半个 |
-| 流量统计 | 「数据统计」弹窗**整个搬进首屏**：三组胶囊在第 3 格，额度条 / 状态码圆环 / 分时趋势 / 来源地区 / 并发趋势 / 来源占比 / 播放热力图 / 最新播放记录在第 5 格「数据统计」卡。页面自己拉 `/api/analytics`、`/api/cfusage`、`/api/heatmap`（带 3.2 秒重试）；5xx / 缓存命中 / 被拦截 / 带宽 胶囊带 `title` 说明 |
-| 头像 | 顶栏 logo 本身是上游的 `<img class="topbar-logo">`，直接换 `src` 并留 `data-cmi-orig` 回退，加载失败回到原图 |
-| 设置 | 头像点击不再弹「账户设置」，直接进「控制面板」；原账户弹窗里的面板（改密码 / 用户管理 / 子管理员 / Token / 申请记录 / 通知）并进该页首卡 |
-| 媒体库 | 载入后自动展开（异步渲染完再补一次）；手动收起后不会自己弹开 |
+> 面板仪表盘上的「今日流量」是**整个 zone**（含 telegram 代理等其他服务），所以会比日报里的数字大，两者口径不同，不是 bug。
 
-想整套关掉：注释 `ui-patch.js` 末尾那段 `htmlResponse = ...`，重跑 `node build-obf.mjs` 再部署。
+## 四、文件
 
----
+| 文件 | 用途 |
+|---|---|
+| `worker.obf.js` | **部署用**：混淆主体 + 日报补丁 + UI 补丁（1.62 MiB） |
+| `report-patch.js` | 日报补丁源码，想改日报就改这个然后重新 build |
+| `ui-patch.js` | 界面补丁：登录页覆盖层 + 面板四格漫画风 + 媒体库默认展开（只动样式与轻量 DOM，不动接口） |
+| `build-obf.mjs` | `node proxyhub/build-obf.mjs` 重新拼 `worker.obf.js`；加 `--test` 另生成 `_ph/obf-test.mjs` 供本地渲染 |
+| `worker.js` | 明文 4.1.4（备用路线，`WORKER_FILE=worker.js` 可推它） |
+| `deploy.mjs` | 建库 / 推代码 / 绑域名 / 设 Cron |
+| `test-report.mjs` | 明文路线下的日报渲染自测 |
+| `smoke.mjs` / `d1-check.mjs` / `verify.mjs` | 线上接口自检、真实 D1 SQL 自测、可达性检查 |
 
-## 六、改完怎么发
+## 五、改日报的标准流程
 
 ```powershell
-node build-obf.mjs        # src/worker.base.js + 两个补丁 → dist/worker.obf.js
-node deploy.mjs --code    # 推上去
+cd "D:\Tentern\Home\我和哥哥的家\哥哥的房间\工作室"
+
+# 1. 改 proxyhub/report-patch.js（或 worker.js 里的明文版）
+# 2. 重新拼混淆版 + 本地渲染验证
+node proxyhub/build-obf.mjs --test
+node _ph/test-obf.mjs          # 看排版，末尾会打印长度（上限 4096）
+
+# 3. 推上线
+$env:CF_API_TOKEN='cfat_你的部署Token'
+$env:CF_ACCOUNT_ID='e66b7eda9e3c215e23044e48230c048b'
+$env:ADMIN_TOKEN='你的ADMIN_TOKEN'
+$env:DB_ID='ca9d3881-2542-483f-96b3-6c98ea8679ed'
+node proxyhub/deploy.mjs --code
 ```
 
-`build-obf.mjs` 会先做锚点体检：`function htmlResponse(`、`async function buildDailyReport(`、文件结尾是 `}`、没有同名导出。任一不满足直接报错——说明上游重构了，需要先看补丁。
+`--code` 只重推脚本；不加参数会顺手补齐 D1 / 域名 / Cron（幂等）。
 
----
+## 六、日报怎么开起来
 
-## 七、跟上游升级
+1. 打开 https://emby.qwwp.us.ci ，用 `ADMIN_TOKEN` 登录。
+2. 头像 → **账户设置** → **TG 群机器人日报（独立 Bot）**。
+3. 填 `Bot Token`（@BotFather 单独建一个）、`Chat ID`（`-100` 开头，@userinfobot 可查）、`发送整点`（默认 20）。
+4. 勾 **启用日报** → 保存。
+5. 点 **一键发送日报**：立刻用今天真实数据生成并发到群里，同时弹全文预览——最快的端到端验证。
+
+节流：请求侧 `maybeSendTgGroupDaily` 每 120 秒最多检查一次 + `claimThrottle` 每小时一次；`app_config['tg_group_daily_sent']` 记已发日期，同日不重发。Cron 每小时兜底。
+
+## 七、排错
+
+| 现象 | 原因 |
+|---|---|
+| 日报里流量写「缺少 CF_API_TOKEN / CF_ZONE_ID」 | 绑定丢了；`node proxyhub/deploy.mjs --code` 会带着 7 个绑定一起推 |
+| 日报里流量写「Cloudflare Analytics 查询失败」 | 绑进去的 token 没有 Analytics Read，或 zone id 不对 |
+| 面板仪表盘流量比日报大很多 | 面板是整个 zone，日报只算 `emby*` 主机，正常 |
+| 日报还是老样式（没有「流量使用量」） | 推的是 `worker.js`（明文旧版）；用默认的 `worker.obf.js` 重推 |
+| 30 天那行显示 0 或报错 | 时间窗超 `4w2d` 会被 CF 拒；确认用的是 `REPORT_HOST`/窗口没被改宽 |
+| 部署报 size 超限 | 免费层单脚本 3 MiB，当前 1.61 MiB，再追加大量东西前先算体积 |
+| 打开是登录页但密码不对 | `ADMIN_TOKEN` 绑定丢了，重推 |
+| `emby.qwwp.cc.cd` 打不开 | 本机对该域名链路被 RST，换 `emby.qwwp.us.ci` |
+
+## 八、上游更新怎么升（保住你自己的修改）
+
+核心一句：**你的修改只存在于 `report-patch.js`，永远不去改混淆主体。** 所以升级 = 换主体 → 重贴补丁，冲突面积接近零。
+
+专用命令（就是为这件事写的）：
 
 ```powershell
-node upgrade.mjs             # 只检查：上游最新版 vs 你线上版本，锚点是否还对得上
-node upgrade.mjs --apply     # 拉新版 → 体检 → 重拼（旧成品留 dist/worker.obf.prev.js）
-node upgrade.mjs --deploy    # 上面全做，再推上去
-node upgrade.mjs --rollback  # 用 prev 回滚并重推
+node proxyhub/upgrade.mjs               # 只看：上游是什么版本、跟你线上是否一致、锚点还在不在
+node proxyhub/upgrade.mjs --apply       # 升级：拉新版 + 体检 + 归档旧版 + 重拼 + 本地渲染一遍
+node proxyhub/upgrade.mjs --deploy      # 升级并直接推送线上
+node proxyhub/upgrade.mjs --rollback    # 回滚到上一次升级前的成品（用 worker.obf.prev.js）
 ```
 
-上游原文会按版本 + 时间戳归档到 `upstream/`，出问题能回查。
+它每次会做这些事：
 
----
+| 步骤 | 说明 |
+|---|---|
+| 拉上游 | 取 `worker.js`（混淆主体）与 `明文/worker.js`（读版本号），带 4 次重试 |
+| 体检锚点 | 必须有 `async function buildDailyReport(`、`function playerNameFromUA(`、`export default{`；若出现 `const/let buildDailyReport =` 或已导出同名，直接判致命、退出码 2 |
+| 归档 | 旧成品存 `proxyhub/worker.obf.prev.js`；上游原文按版本+时间戳存 `proxyhub/upstream/` |
+| 重拼 | 主体 + 补丁 → `proxyhub/worker.obf.js` |
+| 自检 | 自动 `build-obf.mjs --test` + 渲染一遍日报（本地 SQLite + 真实 CF 流量） |
+| 部署 | 仅在 `--deploy` 时推送；失败会打印 CF 的 errors |
 
-## 八、常见问题
+**不会被覆盖的东西**（升级前后都安全）：
 
-| 现象 | 原因 / 处理 |
-| --- | --- |
-| 打开是空白页 / 500 | 绑定缺 `DB` 或 `ADMIN_TOKEN`；看 Workers 日志的 `Error` 行 |
-| 登录一直转圈 | `ADMIN_TOKEN` 没绑上，或 cookie 被浏览器拦（换无痕窗口试） |
-| 日报没发 | `tg_group_settings.enabled` 不是 true、`hour` 与你以为的时区差 8 小时、Bot 不在群里、cron 没绑 |
-| 流量显示「缺少变量」 | 没配 `CF_API_TOKEN` + `CF_ZONE_ID`；token 要有 Zone Analytics:Read |
-| 流量数字偏小 | 只统计 `REPORT_HOST` 前缀的 host；改了子域要同步 `REPORT_HOST` |
-| 3D 地图空白 | 该 host 近 7 天没有访客数据（新站正常），有数据后自动出图 |
-| 面板样式没生效 | 部署的不是 `dist/worker.obf.js`，或 `ui-patch.js` 的锚点体检没过 |
-| `deploy.mjs` 结束报 exit code 1 | 脚本末尾的退出码习惯，看输出的 etag 变了就是成功 |
+- `report-patch.js`：你的日报逻辑，独立文件。
+- `ui-patch.js`：你的界面补丁（登录页 + 漫画风），独立文件。
+- D1 里的数据：`routes`、`request_stats`、`visitor_logs`、`app_config`（面板里填的 TG Bot / ChatID / 整点 / 启用开关都在 `app_config`）。重推脚本不碰数据库。
+- 环境变量绑定：`deploy.mjs` 每次都从 env 重新注入 7 个绑定（含 `CF_API_TOKEN`、`CF_ZONE_ID`、`REPORT_HOST`），不会因为重推消失。
+- 自定义域与 Cron：`deploy.mjs` 幂等补齐，已存在就跳过。
 
----
+**万一上游把日报重写了**：脚本会卡在体检那步（退出码 2），不会推一个坏版本上去。这时只需要看两件事——`buildDailyReport` 还在不在、`playerNameFromUA` 改没改名；对着报错改 `report-patch.js` 里那一处名字即可，主体仍然不用动。
 
-## 九、致谢
+## 九、token 与权限（已换成窄 token）
 
-- 原项目：[MakkaPakka518/ProxyHub_Emby](https://github.com/MakkaPakka518/ProxyHub_Emby)（含 Emby Doctor、节点模式切换等完整功能）
-- 本项目只做部署形态、日报与界面的二改，业务逻辑仍归上游。
+以前绑进 Worker 的是账号级部署 token，权限过大。现在 Worker 里绑的是专用 token：
+
+**`emby-proxy-deploy`** · `cfat_你的部署Token`（id `8d3d4c5bd073b18cf013c6f9b81dbe1b`）
+
+| 范围 | 资源 | 权限 |
+|---|---|---|
+| 账户 | Account | Workers Scripts **Edit**、D1 **Edit**、Account Settings **Read** |
+| 区域 | qwwp.us.ci、qwwp.cc.cd | Zone Settings **Read**、Cache Purge、DNS **Edit**、Analytics **Read**、Workers Routes **Edit** |
+
+- 资源范围：账户 = Include 本账号；区域 = Include 只有这两个 zone。
+- 这份权限是本项目的**最小可用集**：推脚本要 Workers Scripts Edit，D1 绑定要 D1 Edit，绑自定义域要 Workers Routes Edit，日报读流量要 Zone Analytics Read。
+- 同一只 token 也够部署：`CF_API_TOKEN` 换成它，`deploy.mjs --code` 照常跑（已实测，etag 正常推进）。
+- 旧的 `cfut_...` 大权限 token 2026-12-07 到期，到期后自然失效；想立刻停用就在面板 API Tokens 里 Delete。
+- token 是明文绑进 Worker 的，**谁登录面板谁就能看到**，所以 `ADMIN_TOKEN` 就是唯一门锁，别外传。
+
+## 十、界面：Emby 登录页 + 漫画面板（日夜双主题）
+
+`ui-patch.js`（追加在混淆版本末尾、日报补丁之后）只做视觉，不动接口、不动 DOM 结构里跟数据有关的节点。三件事：
+
+| 改动 | 作用点 | 做法 |
+|---|---|---|
+| 首页默认不被登录卡盖住 | `tag === "landing"` | 覆盖层 `#embyHost` 默认 `display:none`；只有点 `a[href="#enter"]`／文本「登录面板 · 管理控制台 · 进入控制台」才 `open()`（捕获阶段委托，且拦住默认跳转）；`fetch('/api/me')` 判定已登录则点击直接回面板 |
+| 登录页并入同一套漫画风 | `tag === "landing"` | 注入 **Shadow DOM** 覆盖层：纸底网点 + 墨线卡片 + 6px 硬投影 + 「第 1 格」徽章 + 黄色贴纸按钮，头像方形墨框；深色走 `:host-context(.dark)`。样式关在 shadow 里，落地页原有 CSS 进不来 |
+| 后台面板漫画格子（日夜双主题） | `tag === "panel"` | 网点底＋2.5px 墨线＋硬投影、「第 N 格」徽章、按钮贴纸风；颜色全走 `--cmi-*`，`.dark` 下切深纸浅墨。两列 grid（≤980px 收成单列）：1 通栏 → 2 左 / 4 右跨两行 → 3 左下 → 5 通栏 → 6 左 / 7 右（等高）→ 8 通栏 |
+| 模式卡改横排 | `.mode-cards` | 三列两行，每格「图标＋计数」在左、「名称」在右、说明整行；把上游竖长条压成 56px 窄条（`order` + `flex-wrap`，`sf-toggle` 缩成不可点） |
+| 「数据统计」按钮 | 顶栏 `.tb-icon-btn[onclick="openDashboard()"]` | 内容已搬进首屏，按钮 `display:none`；弹窗本体留着（控制台仍可 `openDashboard()`） |
+| 弹窗内容拆成第 6/7/8 格 | `tag === "panel"` | `bootDash()` 先 `openDashboard()` 把图表/热力图/日志拉起来再 `closeDashboard()`，然后 `dataCards()` 把 `.modal-box`（除标题头、地球、三组胶囊）按主题分三格搬空：**6**＝额度条＋状态码/分时＋来源地区；**7**＝播放趋势＋来源占比＋播放热力图；**8**＝播放器 TOP5＋客户端统计＋访问日志。`pick()` 里必须用 `n.id` 自身比对（`querySelector` 不匹配自身，`#cfQuotaCard` 曾因此掉进第 8 格） |
+| 已反代的媒体库默认展开 | `tag === "panel"` | 载入后调一次 `toggleNodesCollapse()`，`MutationObserver` 等异步节点渲染完再补一次；手动收起后不再撑开 |
+
+几个实现细节，改的时候别踩：
+
+| 坑 | 说明 |
+|---|---|
+| 面板模板**没有** `</body>` | `HTML_UI` 结尾是 `<!-- NODE_SAVE_GLOW_END -->`，所以注入逻辑是 `</body>` → `</html>` → 直接接末尾，三级兜底 |
+| 站点 CSS 变量会被 `body.dark` 覆盖 | 漫画配色全部用独立前缀 `--cmi-*`，不用 `--bg/--card` 这些站内变量名，否则 `var()` 解析到深色值 |
+| 双主题 | 不再摘 `dark` 类（旧版干过）。`html[data-comic]` 与 `html[data-comic].dark` 各定义一套 `--cmi-*`，站点的 `toggleDarkMode()` 照常可用；脚本只做 `html`/`body` 的类同步 |
+| 编号徽章不放在 `::before` | 卡片在 `overflow:hidden` 下会裁掉，放开 `overflow` 又会露站点的装饰层（一块黑色块）——改成 JS 往卡片最前面插一个 `<span class="cmi-num">` |
+| 背景水印字 | 站点有 `.dm-layer` 的斜排装饰字，漫画风里多余，已 `display:none` |
+| Shadow DOM | 登录页必须这么做：落地页有大量宽泛选择器，直接把卡片塞进 `body` 会被压成一列竖排字 |
+| 头像 | 顶栏 logo 本身是上游的 `<img class="topbar-logo" src="...MAKKA_EMBY.JPG">`，所以旧版向它 `innerHTML` 插图片根本无效（这就是「头像怎么变了」）。现在直接换 `src`，原图存进 `data-cmi-orig`，加载失败自动回退 |
+| 地球只剩一半 | 上游给 canvas 内联了 `width/height:min(420px,100%)`，父级又被 `max-height` 裁。补丁改成 `#geoStage3d{aspect-ratio:1/1;max-width:320px}` + `canvas{width/height:100%}` |\n| 首屏统计一直「加载中」 | 那三组胶囊只在打开「数据统计」弹窗时才拉。补丁在首页自己拉 `/api/analytics` 与 `/api/cfusage`（失败 3.2 秒重试一次），5xx／缓存命中／被拦截／带宽 都带 `title` 说明 |\n| 想整体关掉 | 注释 `ui-patch.js` 末尾那段 `htmlResponse = ...`，重新 `node proxyhub/build-obf.mjs` 再推 |

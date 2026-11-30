@@ -421,7 +421,8 @@ const __LOGIN_JS = `
 
   var host = document.createElement('div');
   host.id = 'embyHost';
-  host.style.cssText = 'position:fixed;inset:0;z-index:99990;margin:0;padding:0';
+  /* 默认不出现：首页/落地页正常看内容，只有点了「登录面板 / 管理控制台」才盖上登录层 */
+  host.style.cssText = 'position:fixed;inset:0;z-index:99990;margin:0;padding:0;display:none';
   var root = host.attachShadow({ mode: 'open' });
   root.innerHTML = '<style>' + CSS + '<\/style><div id="embyLogin">' + html + '</div>';
   // 漫画风编号：和面板同一套「第 N 格」
@@ -450,14 +451,57 @@ const __LOGIN_JS = `
     try {
       var r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pass: v }) });
       var d = await r.json();
-      if (d && d.success) { host.style.display = 'none'; location.reload(); return; }
+      if (d && d.success) { host.style.display = 'none'; location.replace('/'); return; }
       err.textContent = (d && d.error) || '\\u5bc6\\u7801\\u9519\\u8bef';
     } catch (x) { err.textContent = '\\u7f51\\u7edc\\u5f02\\u5e38\\uff0c\\u8bf7\\u91cd\\u8bd5'; }
     go.disabled = false;
     go.textContent = '\\u767b\\u5f55';
   });
 
-  setTimeout(function(){ if (pass) pass.focus(); }, 140);
+  var open = function(){
+    host.style.display = 'block';
+    document.documentElement.style.overflow = 'hidden';
+    setTimeout(function(){ try{ pass.focus(); }catch(e){} }, 120);
+  };
+  var shut = function(){
+    host.style.display = 'none';
+    document.documentElement.style.overflow = '';
+  };
+  /* 已经登录过就直接进面板，没登录才弹这张登录卡 */
+  var logged = false;
+  try {
+    fetch('/api/me', { credentials: 'same-origin' }).then(function(r){ return r.json(); }).then(function(j){
+      if (j && j.success) logged = true;
+    }).catch(function(){});
+  } catch (e) {}
+
+  /* 点击「登录面板 / 管理控制台 / 进入」这类入口才打开；#enter 锚点也拦下来 */
+  var HINT = /\\u767b\\u5f55\\u9762\\u677f|\\u7ba1\\u7406\\u63a7\\u5236\\u53f0|\\u8fdb\\u5165\\u63a7\\u5236\\u53f0|\\u767b\\u5f55\\u540e\\u53f0/;
+  document.addEventListener('click', function(e){
+    if (e.target && e.target.closest && e.target.closest('#embyHost')) return;
+    var t = e.target, node = null;
+    while (t && t !== document.body) {
+      if (t.nodeType === 1) {
+        var txt = (t.textContent || '').trim();
+        if (HINT.test(txt) && txt.length < 24) { node = t; break; }
+        if (t.tagName === 'A' && /(^|\\/)panel(\\/|$|\\?)/.test(t.getAttribute('href') || '')) { node = t; break; }
+        if (t.tagName === 'A' && (t.getAttribute('href') || '') === '#enter') { node = t; break; }
+      }
+      t = t.parentElement;
+    }
+    if (!node) return;
+    var href = node.getAttribute && node.getAttribute('href');
+    if (href && href.indexOf('#') < 0) return; /* 真要去别的地方就让它去 */
+    e.preventDefault();
+    if (logged) { location.href = '/'; return; }
+    open();
+  }, true);
+  root.querySelector('#embyLogin').addEventListener('click', function(e){
+    if (e.target && e.target.classList && e.target.classList.contains('em-bg')) shut();
+  });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') shut(); });
+
+  setTimeout(function(){ if (location.hash === '#login') open(); }, 60);
 })();
 `;
 
@@ -517,37 +561,43 @@ html[data-comic] body .card h2,html[data-comic] body .card h3,html[data-comic] b
 html[data-comic] body .card h2 span,html[data-comic] body .card-header h2 b{color:var(--cmi-ink)!important}
 html[data-comic] body .card-sub{color:var(--cmi-sub)!important;font-weight:600!important}
 
-/* 网格：两列，右侧地图跨两行，左侧模式 + 统计 */
+/* 网格：两列，间距收紧；右列地图跨行，第 6/7 格并排，第 8 格通栏 */
 html[data-comic] body #view-nodes.active{
   display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr)!important;
-  gap:18px!important;align-items:stretch!important;
+  gap:14px!important;align-items:start!important;
 }
 html[data-comic] body #view-nodes>#deploy-card{grid-column:1/-1!important}
-html[data-comic] body #view-nodes>.mode-cards-card{grid-column:1!important;grid-row:2!important;align-self:stretch!important}
-html[data-comic] body #view-nodes>#cmiStatsCard{grid-column:1!important;grid-row:3!important;align-self:stretch!important}
-/* 第 5 格：数据统计（把「数据统计」弹窗里的内容搬到首页） */
-html[data-comic] body #view-nodes>#cmiDataCard{grid-column:1/-1}
-html[data-comic] body #cmiDataCard #cmiDataBody{display:grid;gap:14px}
-html[data-comic] body #cmiDataCard #cmiDataBody>div{
+html[data-comic] body #view-nodes>.mode-cards-card{grid-column:1!important;grid-row:2!important;align-self:start!important}
+html[data-comic] body #view-nodes>#cmiStatsCard{grid-column:1!important;grid-row:3!important;align-self:start!important}
+html[data-comic] body #view-nodes>#cmiDataCard{grid-column:1!important}
+html[data-comic] body #view-nodes>#cmiTrendCard{grid-column:2!important}
+html[data-comic] body #view-nodes>#cmiDataCard,
+html[data-comic] body #view-nodes>#cmiTrendCard{align-self:stretch!important}
+html[data-comic] body #view-nodes>#cmiHeatCard{grid-column:1/-1!important}
+/* 数据卡内部：容器统一，子块更紧凑 */
+html[data-comic] body .cmi-data-body{display:grid;gap:10px}
+html[data-comic] body .cmi-data-body>div{
   border:2px solid var(--cmi-line)!important;border-radius:6px!important;background:var(--cmi-card)!important;
-  box-shadow:2px 2px 0 var(--cmi-shadow)!important;padding:12px 14px!important;margin:0!important}
-html[data-comic] body #cmiDataCard #cmiDataBody>h3{
-  margin:2px 0 -6px!important;font-size:13.5px!important;font-weight:800!important;color:var(--cmi-ink)!important}
-html[data-comic] body #cmiDataCard .chart-panel{
+  box-shadow:2px 2px 0 var(--cmi-shadow)!important;padding:10px 12px!important;margin:0!important}
+html[data-comic] body .cmi-data-body>div:empty{display:none!important}
+html[data-comic] body .cmi-data-body>h3{
+  margin:0!important;font-size:13px!important;font-weight:800!important;color:var(--cmi-ink)!important}
+html[data-comic] body .cmi-data-body .chart-panel{
   border:2px solid var(--cmi-line)!important;border-radius:6px!important;background:var(--cmi-card)!important;
-  box-shadow:2px 2px 0 var(--cmi-shadow)!important;padding:10px 12px!important;flex:1;min-width:min(320px,100%)}
-html[data-comic] body #cmiDataCard .chart-panel canvas{max-height:180px}
-html[data-comic] body #cmiDataCard #cfQuotaBar{background:#ffd84d!important}
-html[data-comic] body #cmiDataCard #cfQuotaCard{
-  background:var(--cmi-card)!important;border:2px solid var(--cmi-line)!important;box-shadow:2px 2px 0 var(--cmi-shadow)!important}
-html[data-comic] body #cmiDataCard #cfQuotaCard>div:first-child>span{color:var(--cmi-ink)!important;font-weight:800!important}
-html[data-comic] body #cmiDataCard #cfQuotaBar{height:100%!important;background:repeating-linear-gradient(135deg,#ffd84d 0 6px,#ffe89a 6px 12px)!important}
-html[data-comic] body #cmiDataCard #cfQuotaDetail,
-html[data-comic] body #cmiDataCard #geoSummary,
-html[data-comic] body #cmiDataCard #heatmapSummary{color:var(--cmi-sub)!important}
-html[data-comic] body #cmiDataCard .table-wrapper{
+  box-shadow:2px 2px 0 var(--cmi-shadow)!important;padding:8px 10px!important;flex:1;min-width:min(280px,100%)}
+html[data-comic] body .cmi-data-body .chart-panel canvas{max-height:160px}
+html[data-comic] body #cfQuotaCard{
+  background:var(--cmi-card)!important;border:2px solid var(--cmi-line)!important;box-shadow:2px 2px 0 var(--cmi-shadow)!important;
+  padding:10px 12px!important;margin:0!important}
+html[data-comic] body #cfQuotaCard>div:first-child>span{color:var(--cmi-ink)!important;font-weight:800!important}
+html[data-comic] body #cfQuotaBar{height:100%!important;background:repeating-linear-gradient(135deg,#ffd84d 0 6px,#ffe89a 6px 12px)!important}
+html[data-comic] body #cfQuotaDetail,
+html[data-comic] body #geoSummary,
+html[data-comic] body #heatmapSummary{color:var(--cmi-sub)!important}
+html[data-comic] body .cmi-data-body .table-wrapper{
   border:2px solid var(--cmi-line)!important;border-radius:6px!important;background:var(--cmi-card)!important;
-  box-shadow:2px 2px 0 var(--cmi-shadow)!important;max-height:420px;overflow:auto}
+  box-shadow:2px 2px 0 var(--cmi-shadow)!important;max-height:360px;overflow:auto}
+
 html[data-comic] body #cmiDataCard table th{background:var(--cmi-soft)!important;color:var(--cmi-ink)!important}
 html[data-comic] body #cmiDataCard #heatmapContainer{border:2px solid var(--cmi-line)!important;border-radius:6px!important;background:var(--cmi-card)!important;box-shadow:2px 2px 0 var(--cmi-shadow)!important}
 html[data-comic] body #cmiDataCard #top5-simple-container h3{margin:6px 0 8px!important;font-size:13px!important}
@@ -583,9 +633,11 @@ html[data-comic] body #view-nodes>.card{transform:rotate(-.25deg)}
 html[data-comic] body #view-nodes>.card:nth-child(2n){transform:rotate(.28deg)}
 html[data-comic] body #view-nodes>.card:hover{transform:rotate(0)!important}
 @media (max-width:980px){
-  html[data-comic] body #view-nodes.active{grid-template-columns:1fr!important}
-  html[data-comic] body #view-nodes>#cmiStatsCard{grid-row:auto!important}
-  html[data-comic] body #view-nodes>#cmiGeoCard{grid-column:1!important;grid-row:auto!important}
+  html[data-comic] body #view-nodes.active.page-view{grid-template-columns:minmax(0,1fr)!important}
+  html[data-comic] body #view-nodes.active.page-view>#cmiStatsCard{grid-row:auto!important}
+  html[data-comic] body #view-nodes.active.page-view>#cmiGeoCard,
+  html[data-comic] body #view-nodes.active.page-view>#cmiDataCard,
+  html[data-comic] body #view-nodes.active.page-view>#cmiTrendCard{grid-column:1/-1!important;grid-row:auto!important}
 }
 
 /* 编号徽章 */
@@ -878,24 +930,20 @@ const __COMIC_JS = `
     }catch(e){}
   }
 
-  /* ---------- 第 5 格：数据统计（原「数据统计」弹窗的全部内容） ---------- */
-  function dataCard(){
+  /* ---------- 第 6/7/8 格：原「数据统计」弹窗按主题拆成三张卡 ---------- */
+  var __DATA_CARDS = [
+    { id:'cmiDataCard',  num:'第 6 格', title:'CF 请求与额度', sub:'免费额度 · 状态码 · 分时 · 来源地区', span:'left' },
+    { id:'cmiTrendCard', num:'第 7 格', title:'播放热力与趋势', sub:'7 天 × 24 小时 · 并发 · 占比',      span:'right' },
+    { id:'cmiHeatCard',  num:'第 8 格', title:'排行与记录',     sub:'节点 TOP5 · 播放器 · 最新记录',      span:'full' }
+  ];
+  function dataCards(){
     try{
       var view = document.getElementById('view-nodes');
       var modal = document.getElementById('dashboardModal');
       if (!view || !modal) return;
       var box = modal.querySelector('.modal-box');
       if (!box) return;
-      var card = document.getElementById('cmiDataCard');
-      if (!card){
-        card = document.createElement('section');
-        card.className = 'card cmi-wide';
-        card.id = 'cmiDataCard';
-        card.innerHTML = '<span class="cmi-num">第 5 格</span>'
-          + '<h2 style="margin:0 0 2px">数据统计 <span style="font-size:11.5px;font-weight:600;color:var(--cmi-sub)">CF 边缘 · 播放 · 记录</span></h2>'
-          + '<div id="cmiDataBody" style="margin-top:10px"></div>';
-        view.appendChild(card);
-      }
+
       /* 弹窗里残留的「访问者分布」标题与说明已由第 4 格承担，删掉避免重复 */
       var stale = box.querySelectorAll('.cmi-geo-note, h3');
       for (var s=0;s<stale.length;s++){
@@ -904,18 +952,48 @@ const __COMIC_JS = `
           if (el.parentNode) el.parentNode.removeChild(el);
         }
       }
-      var body = document.getElementById('cmiDataBody');
-      if (!body) return;
-      /* 把弹窗里除标题头以外的所有内容整体搬过来（幂等：已经搬过就跳过） */
-      var moved = 0;
+
+      var made = false;
+      for (var c=0;c<__DATA_CARDS.length;c++){
+        var cfg = __DATA_CARDS[c];
+        if (document.getElementById(cfg.id)) continue;
+        var card = document.createElement('section');
+        card.className = 'card' + (cfg.span === 'full' ? ' cmi-wide' : '');
+        card.id = cfg.id;
+        card.setAttribute('data-cmi-span', cfg.span);
+        card.innerHTML = '<span class="cmi-num">' + cfg.num + '</span>'
+          + '<h2 style="margin:0 0 2px">' + cfg.title
+          + ' <span style="font-size:11.5px;font-weight:600;color:var(--cmi-sub)">' + cfg.sub + '</span></h2>'
+          + '<div class="cmi-data-body" id="' + cfg.id + 'Body" style="margin-top:10px"></div>';
+        view.appendChild(card); made = true;
+      }
+
+      /* 主题归类：CF 边缘（额度/状态码/分时/地区）→ 6；热力与趋势 → 7；排行与记录 → 8 */
+      var pick = function(n){
+        var self = (n.id || '');
+        var has = function(sel){
+          if (self && ('#' + self) === sel) return true;
+          try { return !!(n.querySelector && n.querySelector(sel)); } catch(e){ return false; }
+        };
+        if (has('#cfQuotaCard') || has('#cfStatusChart') || has('#cfHourChart') || has('#cfCountryList')) return 'cmiDataCardBody';
+        if (has('#heatmapContainer') || has('#heatmapGrid') || has('#trendChart') || has('#locationChart')) return 'cmiTrendCardBody';
+        var txt = (n.textContent || '');
+        if (/播放热力图/.test(txt) && txt.length < 200) return 'cmiTrendCardBody';
+        return 'cmiHeatCardBody';
+      };
+
+      /* 把弹窗里除标题头以外的所有内容按主题分发（幂等：已经搬过就跳过） */
       var kids = [].slice.call(box.children);
       for (var i=0;i<kids.length;i++){
         var n = kids[i];
         if (n.classList && n.classList.contains('modal-head')) continue;
         if (n.parentNode !== box) continue;
-        body.appendChild(n); moved++;
+        var dest = document.getElementById(pick(n));
+        if (!dest) continue;
+        dest.appendChild(n);
+        made = true;
       }
-      if (moved) { try { window.closeDashboard && window.closeDashboard(); } catch(e){} modal.style.display = 'none'; }
+      if (made) { try { window.closeDashboard && window.closeDashboard(); } catch(e){} modal.style.display = 'none'; }
     }catch(e){}
   }
 
@@ -925,10 +1003,10 @@ const __COMIC_JS = `
     /* openDashboard 里才有图表/热力图/日志的拉取与绘制；先让它跑，再立刻收起来，随后把内容搬进首页 */
     try { window.openDashboard && window.openDashboard(); } catch(e){}
     try { window.closeDashboard && window.closeDashboard(); } catch(e){}
-    [300, 900, 1800, 3200, 5200].forEach(function(ms){ setTimeout(dataCard, ms); });
+    [300, 900, 1800, 3200, 5200].forEach(function(ms){ setTimeout(dataCards, ms); });
   }
 
-  function layout(){ avatar(); syncTheme(); hideDashBtn(); geoCard(); mergeAccount(); bootDash(); dataCard(); number(); tips(); stats(); }
+  function layout(){ avatar(); syncTheme(); hideDashBtn(); geoCard(); mergeAccount(); bootDash(); dataCards(); number(); tips(); stats(); }
 
   /* 统计胶囊在首页常驻，原来只有打开「数据统计」弹窗才会拉数据，这里自己拉一遍 */
   function stats(){
