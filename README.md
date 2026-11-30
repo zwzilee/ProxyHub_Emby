@@ -204,10 +204,23 @@ node proxyhub/upgrade.mjs --rollback    # 回滚到上一次升级前的成品�
 | 后台面板漫画格子（日夜双主题） | `tag === "panel"` | 网点底＋2.5px 墨线＋硬投影、「第 N 格」徽章、按钮贴纸风；颜色全走 `--cmi-*`，`.dark` 下切深纸浅墨。两列 grid（≤980px 收成单列）：1 通栏 → 2 左 / 4 右跨两行 → 3 左下 → 5 通栏 → 6 左 / 7 右（等高）→ 8 通栏 |
 | 模式卡改横排 | `.mode-cards` | 三列两行，每格「图标＋计数」在左、「名称」在右、说明整行；把上游竖长条压成 56px 窄条（`order` + `flex-wrap`，`sf-toggle` 缩成不可点） |
 | 「数据统计」按钮 | 顶栏 `.tb-icon-btn[onclick="openDashboard()"]` | 内容已搬进首屏，按钮 `display:none`；弹窗本体留着（控制台仍可 `openDashboard()`） |
-| 弹窗内容拆成第 6/7/8 格 | `tag === "panel"` | `bootDash()` 先 `openDashboard()` 把图表/热力图/日志拉起来再 `closeDashboard()`，然后 `dataCards()` 把 `.modal-box`（除标题头、地球、三组胶囊）按主题分三格搬空：**6**＝额度条＋状态码/分时＋来源地区；**7**＝播放趋势＋来源占比＋播放热力图；**8**＝播放器 TOP5＋客户端统计＋访问日志。`pick()` 里必须用 `n.id` 自身比对（`querySelector` 不匹配自身，`#cfQuotaCard` 曾因此掉进第 8 格） |
+| 弹窗内容拆成第 6–13 格 | `tag === "panel"` | `bootDash()` 先 `openDashboard()` 把图表/热力图/日志拉起来再 `closeDashboard()`，然后 `dataCards()` 按选择器把块搬进八张卡（见下表）。`move()` 里 `mode=panel` 时搬的是整块 `.chart-panel`（连标题）；搬完对每张卡 canvas 调一次 `Chart.getChart(cv).draw()`——后台标签页里 rAF 不跑，只 `render()` 的话画布会停在空白帧 |
 | 已反代的媒体库默认展开 | `tag === "panel"` | 载入后调一次 `toggleNodesCollapse()`，`MutationObserver` 等异步节点渲染完再补一次；手动收起后不再撑开 |
 
 几个实现细节，改的时候别踩：
+
+| 格 | 内容 | 桌面位置 | 数据来源节点 |
+|---|---|---|---|
+| 6 | CF 额度 + 播放来源地区 | 左 | `#cfQuotaCard`、`#cfCountryList` |
+| 7 | 请求状态 + 分时曲线（同一格里并排两块） | 右 | `#cfStatusChart`、`#cfHourChart` |
+| 8 | 播放趋势 | 左 | `#trendChart` |
+| 9 | 来源占比 | 右 | `#locationChart` |
+| 10 | 播放热力图 | 左 | `#heatmapContainer` + 标题 |
+| 11 | 节点排行 TOP5 | 右 | `#top5-simple-container` |
+| 12 | 客户端统计 | 通栏 | `#player-stats-container` |
+| 13 | 访问日志 | 通栏 | `.table-wrapper` + 标题 |
+
+要调顺序只改两处：`__DATA_CARDS`（格号、标题、`span`）和 CSS 里 `#view-nodes>#cmiXxxCard{grid-column:N}`；编号徽章由 `number()` 按 DOM 顺序自动重排。窄屏（≤980px）统一回落单列。
 
 | 坑 | 说明 |
 |---|---|

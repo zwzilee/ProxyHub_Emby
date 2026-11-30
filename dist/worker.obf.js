@@ -570,11 +570,28 @@ html[data-comic] body #view-nodes>#deploy-card{grid-column:1/-1!important}
 html[data-comic] body #view-nodes>.mode-cards-card{grid-column:1!important;grid-row:2!important;align-self:start!important}
 html[data-comic] body #view-nodes>#cmiStatsCard{grid-column:1!important;grid-row:3!important;align-self:start!important}
 html[data-comic] body #view-nodes>#cmiDataCard{grid-column:1!important}
-html[data-comic] body #view-nodes>#cmiTrendCard{grid-column:2!important}
+html[data-comic] body #view-nodes>#cmiStatusCard{grid-column:2!important}
+html[data-comic] body #view-nodes>#cmiTrendCard{grid-column:1!important}
+html[data-comic] body #view-nodes>#cmiPieCard{grid-column:2!important}
+html[data-comic] body #view-nodes>#cmiHeatCard{grid-column:1!important}
+html[data-comic] body #view-nodes>#cmiTop5Card{grid-column:2!important}
+html[data-comic] body #view-nodes>#cmiPlayerCard,
+html[data-comic] body #view-nodes>#cmiLogCard{grid-column:1/-1!important}
 html[data-comic] body #view-nodes>#cmiDataCard,
-html[data-comic] body #view-nodes>#cmiTrendCard{align-self:stretch!important}
-html[data-comic] body #view-nodes>#cmiHeatCard{grid-column:1/-1!important}
+html[data-comic] body #view-nodes>#cmiStatusCard,
+html[data-comic] body #view-nodes>#cmiTrendCard,
+html[data-comic] body #view-nodes>#cmiPieCard,
+html[data-comic] body #view-nodes>#cmiHeatCard,
+html[data-comic] body #view-nodes>#cmiTop5Card{align-self:stretch!important}
+/* 第 7 格一个卡里放两块图（状态码 + 分时），横向并排 */
+html[data-comic] body #cmiStatusCardBody{
+  display:flex!important;flex-wrap:wrap!important;gap:10px!important;align-items:stretch!important}
+html[data-comic] body #cmiStatusCardBody>.chart-panel{flex:1 1 240px!important;min-width:0!important}
 /* 数据卡内部：容器统一，子块更紧凑 */
+html[data-comic] body #view-nodes>.card{min-width:0!important;max-width:100%!important}
+html[data-comic] body #heatmapContainer,
+html[data-comic] body #heatmapGrid{max-width:100%!important;overflow-x:auto!important;min-width:0!important}
+html[data-comic] body #view-nodes .table-wrapper{max-width:100%!important;overflow-x:auto!important}
 html[data-comic] body .cmi-data-body{display:grid;gap:10px}
 html[data-comic] body .cmi-data-body>div{
   border:2px solid var(--cmi-line)!important;border-radius:6px!important;background:var(--cmi-card)!important;
@@ -637,7 +654,11 @@ html[data-comic] body #view-nodes>.card:hover{transform:rotate(0)!important}
   html[data-comic] body #view-nodes.active.page-view>#cmiStatsCard{grid-row:auto!important}
   html[data-comic] body #view-nodes.active.page-view>#cmiGeoCard,
   html[data-comic] body #view-nodes.active.page-view>#cmiDataCard,
-  html[data-comic] body #view-nodes.active.page-view>#cmiTrendCard{grid-column:1/-1!important;grid-row:auto!important}
+  html[data-comic] body #view-nodes.active.page-view>#cmiStatusCard,
+  html[data-comic] body #view-nodes.active.page-view>#cmiTrendCard,
+  html[data-comic] body #view-nodes.active.page-view>#cmiPieCard,
+  html[data-comic] body #view-nodes.active.page-view>#cmiHeatCard,
+  html[data-comic] body #view-nodes.active.page-view>#cmiTop5Card{grid-column:1/-1!important;grid-row:auto!important}
 }
 
 /* 编号徽章 */
@@ -930,11 +951,28 @@ const __COMIC_JS = `
     }catch(e){}
   }
 
-  /* ---------- 第 6/7/8 格：原「数据统计」弹窗按主题拆成三张卡 ---------- */
+  /* ---------- 第 6–13 格：原「数据统计」弹窗拆成八张卡 ---------- */
   var __DATA_CARDS = [
-    { id:'cmiDataCard',  num:'第 6 格', title:'CF 请求与额度', sub:'免费额度 · 状态码 · 分时 · 来源地区', span:'left' },
-    { id:'cmiTrendCard', num:'第 7 格', title:'播放热力与趋势', sub:'7 天 × 24 小时 · 并发 · 占比',      span:'right' },
-    { id:'cmiHeatCard',  num:'第 8 格', title:'排行与记录',     sub:'节点 TOP5 · 播放器 · 最新记录',      span:'full' }
+    { id:'cmiDataCard',   num:'第 6 格',  title:'CF 额度与来源',   sub:'免费额度 · 播放来源地区',   span:'left'  },
+    { id:'cmiStatusCard', num:'第 7 格',  title:'请求状态与分时',   sub:'状态码占比 · 24 小时曲线',  span:'right' },
+    { id:'cmiTrendCard',  num:'第 8 格',  title:'播放趋势',       sub:'过去 7 天并发',           span:'left'  },
+    { id:'cmiPieCard',    num:'第 9 格',  title:'来源占比',       sub:'请求来源分布',            span:'right' },
+    { id:'cmiHeatCard',   num:'第 10 格', title:'播放热力图',     sub:'7 天 × 24 小时',          span:'left'  },
+    { id:'cmiTop5Card',   num:'第 11 格', title:'节点排行',       sub:'播放次数 TOP5',           span:'right' },
+    { id:'cmiPlayerCard', num:'第 12 格', title:'客户端统计',     sub:'播放器分布',              span:'full'  },
+    { id:'cmiLogCard',    num:'第 13 格', title:'访问日志',       sub:'最近请求记录',            span:'full'  }
+  ];
+  /* 选择器 → 目标格；mode=panel 表示把整块 .chart-panel（含标题）搬过去 */
+  var __SLOTS = [
+    ['#cfQuotaCard',          'cmiDataCard',   'self' ],
+    ['#cfCountryList',        'cmiDataCard',   'self' ],
+    ['#cfStatusChart',        'cmiStatusCard', 'panel'],
+    ['#cfHourChart',          'cmiStatusCard', 'panel'],
+    ['#trendChart',           'cmiTrendCard',  'panel'],
+    ['#locationChart',        'cmiPieCard',    'panel'],
+    ['#heatmapContainer',     'cmiHeatCard',   'self' ],
+    ['#top5-simple-container','cmiTop5Card',   'self' ],
+    ['#player-stats-container','cmiPlayerCard','self' ]
   ];
   function dataCards(){
     try{
@@ -968,31 +1006,63 @@ const __COMIC_JS = `
         view.appendChild(card); made = true;
       }
 
-      /* 主题归类：CF 边缘（额度/状态码/分时/地区）→ 6；热力与趋势 → 7；排行与记录 → 8 */
-      var pick = function(n){
-        var self = (n.id || '');
-        var has = function(sel){
-          if (self && ('#' + self) === sel) return true;
-          try { return !!(n.querySelector && n.querySelector(sel)); } catch(e){ return false; }
-        };
-        if (has('#cfQuotaCard') || has('#cfStatusChart') || has('#cfHourChart') || has('#cfCountryList')) return 'cmiDataCardBody';
-        if (has('#heatmapContainer') || has('#heatmapGrid') || has('#trendChart') || has('#locationChart')) return 'cmiTrendCardBody';
-        var txt = (n.textContent || '');
-        if (/播放热力图/.test(txt) && txt.length < 200) return 'cmiTrendCardBody';
-        return 'cmiHeatCardBody';
+      /* 按选择器把图表块搬进对应的格（幂等：已经在目标里就跳过） */
+      var move = function(sel, destId, mode){
+        var el = document.querySelector(sel);
+        if (!el) return false;
+        var node = el;
+        if (mode === 'panel') {
+          var p = el.parentElement && el.parentElement.closest ? el.parentElement.closest('.chart-panel') : null;
+          if (!p) { var q = el.closest('.chart-panel'); if (q) p = q; }
+          if (p) node = p;
+        }
+        var dest = document.getElementById(destId);
+        if (!dest || node.parentNode === dest || dest.contains(node)) return false;
+        dest.appendChild(node);
+        return true;
       };
+      for (var k=0;k<__SLOTS.length;k++){
+        if (move(__SLOTS[k][0], __SLOTS[k][1] + 'Body', __SLOTS[k][2])) made = true;
+      }
 
-      /* 把弹窗里除标题头以外的所有内容按主题分发（幂等：已经搬过就跳过） */
-      var kids = [].slice.call(box.children);
-      for (var i=0;i<kids.length;i++){
-        var n = kids[i];
+      /* 剩下散在弹窗里的标题与表格：热力图标题跟热力图走，其余（日志标题 + 表格）进第 13 格 */
+      var rest = [].slice.call(box.children);
+      for (var i=0;i<rest.length;i++){
+        var n = rest[i];
         if (n.classList && n.classList.contains('modal-head')) continue;
         if (n.parentNode !== box) continue;
-        var dest = document.getElementById(pick(n));
-        if (!dest) continue;
-        dest.appendChild(n);
-        made = true;
+        var txt = (n.textContent || '').trim();
+        if (n.tagName === 'H3' && /播放热力图/.test(txt)) {
+          var th = document.getElementById('cmiHeatCardBody');
+          if (th && n.parentNode === box) { th.appendChild(n); made = true; }
+          continue;
+        }
+        /* 表格 / 日志标题 → 第 13 格 */
+        if (n.tagName === 'H3' || (n.classList && n.classList.contains('table-wrapper')) || n.querySelector('.table-wrapper')) {
+          var tl = document.getElementById('cmiLogCardBody');
+          if (tl && n.parentNode === box) { tl.appendChild(n); made = true; }
+          continue;
+        }
+        /* 剩下的空壳（内容已经被搬走的包裹层，例如「今日 Top 来源地区」外层）直接丢掉 */
+        if (!n.querySelector('canvas') && !n.querySelector('table') && txt.length < 40) {
+          if (n.parentNode === box) box.removeChild(n);
+          continue;
+        }
+        var t2 = document.getElementById('cmiLogCardBody');
+        if (t2 && n.parentNode === box) { t2.appendChild(n); made = true; }
       }
+
+      /* 图表被搬过 DOM 后 Chart.js 的画布会停在旧尺寸/旧帧上（后台标签下 rAF 不跑，读出来是全透明的空画布），补一次同步 draw */
+      if (window.Chart && window.Chart.getChart) {
+        var cvs = document.querySelectorAll('#view-nodes canvas');
+        for (var v=0;v<cvs.length;v++){
+          try {
+            var inst = window.Chart.getChart(cvs[v]);
+            if (inst) inst.draw();
+          } catch(e){}
+        }
+      }
+
       if (made) { try { window.closeDashboard && window.closeDashboard(); } catch(e){} modal.style.display = 'none'; }
     }catch(e){}
   }
