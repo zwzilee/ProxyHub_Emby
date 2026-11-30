@@ -206,6 +206,8 @@ node proxyhub/upgrade.mjs --rollback    # 回滚到上一次升级前的成品�
 | 「数据统计」按钮 | 顶栏 `.tb-icon-btn[onclick="openDashboard()"]` | 内容已搬进首屏，按钮 `display:none`；弹窗本体留着（控制台仍可 `openDashboard()`） |
 | 弹窗内容拆成第 6–13 格 | `tag === "panel"` | `bootDash()` 先 `openDashboard()` 把图表/热力图/日志拉起来再 `closeDashboard()`，然后 `dataCards()` 按选择器把块搬进八张卡（见下表）。`move()` 里 `mode=panel` 时搬的是整块 `.chart-panel`（连标题）；搬完对每张卡 canvas 调一次 `Chart.getChart(cv).draw()`——后台标签页里 rAF 不跑，只 `render()` 的话画布会停在空白帧 |
 | 已反代的媒体库默认展开 | `tag === "panel"` | 载入后调一次 `toggleNodesCollapse()`，`MutationObserver` 等异步节点渲染完再补一次；手动收起后不再撑开 |
+| 卡片只占内容高度 | `tag === "panel"` | `#view-nodes{align-items:start}` + 每张数据卡 `align-self:start`。原来它们 `stretch` 到同行最高卡的高度，8/11 格内容只有 180 多像素，卡却被拉到 400 多，下半截全是空的 —— 看起来就是「统计表空这么多」 |
+| 按钮统一贴纸 | `tag === "panel"` | `#view-nodes button, .tp-button, select` 一次性抹平上游两套风格（`.btn-submit` 的紫色圆角胶囊、`.purge-mini` 的拟物双阴影），统一 32px 高、12.5px 字、2px 墨线、`2px 2px 0` 硬投影；`select` 右侧留 30px 防箭头压字。之前「按钮像贴歪了」就是两种阴影叠在一起 |
 
 几个实现细节，改的时候别踩：
 

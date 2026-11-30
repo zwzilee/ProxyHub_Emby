@@ -288,7 +288,12 @@ html[data-comic] body #view-nodes>#cmiStatusCard,
 html[data-comic] body #view-nodes>#cmiTrendCard,
 html[data-comic] body #view-nodes>#cmiPieCard,
 html[data-comic] body #view-nodes>#cmiHeatCard,
-html[data-comic] body #view-nodes>#cmiTop5Card{align-self:stretch!important}
+html[data-comic] body #view-nodes>#cmiTop5Card,
+html[data-comic] body #view-nodes>#cmiPlayerCard,
+html[data-comic] body #view-nodes>#cmiLogCard{align-self:start!important}
+/* 全部卡片按内容高度收，不再被同行最高的卡拉出底部一大片空洞 */
+html[data-comic] body #view-nodes{align-items:start!important}
+html[data-comic] body .cmi-data-body{align-content:start!important;grid-auto-rows:min-content!important}
 /* 第 7 格一个卡里放两块图（状态码 + 分时），横向并排 */
 html[data-comic] body #cmiStatusCardBody{
   display:flex!important;flex-wrap:wrap!important;gap:10px!important;align-items:stretch!important}
@@ -385,6 +390,32 @@ html[data-comic] body .btn-submit:hover,html[data-comic] body .chip:hover,html[d
   transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--cmi-shadow)!important;
 }
 html[data-comic] body .btn-submit:active,html[data-comic] body .chip:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--cmi-shadow)!important}
+/* 所有按钮统一成贴纸：原来 .purge-mini/.btn-ghost/.tp-button 还带着上游的拟物双阴影，
+   尺寸也各不相同（22 / 31 / 43px 高），看着像贴图贴歪了 —— 这里一次性抹平 */
+html[data-comic] body #view-nodes button,
+html[data-comic] body #view-nodes .tp-button,
+html[data-comic] body #view-settings button,
+html[data-comic] body .modal-box button,
+html[data-comic] body .modal-mask button{
+  min-height:32px!important;height:auto!important;max-height:none!important;
+  padding:6px 12px!important;font-size:12.5px!important;line-height:1.25!important;letter-spacing:0!important;
+  background-image:none!important;background-color:var(--cmi-hi)!important;color:var(--cmi-text)!important;
+  border:2px solid var(--cmi-line)!important;border-radius:5px!important;
+  box-shadow:2px 2px 0 var(--cmi-shadow)!important;text-shadow:none!important;
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;
+  overflow:visible!important;white-space:nowrap!important;vertical-align:middle!important;
+}
+html[data-comic] body #view-nodes .btn-submit,
+html[data-comic] body #view-nodes .btn-primary,
+html[data-comic] body .modal-box .btn-submit{background-color:var(--cmi-accent)!important;font-weight:800!important}
+html[data-comic] body #view-nodes .purge-mini{min-height:30px!important;padding:5px 10px!important;font-size:12px!important}
+html[data-comic] body #view-nodes button:hover,
+html[data-comic] body #view-nodes .tp-button:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--cmi-shadow)!important}
+html[data-comic] body #view-nodes button:active{transform:translate(1px,1px)!important;box-shadow:1px 1px 0 var(--cmi-shadow)!important}
+html[data-comic] body #view-nodes button svg,html[data-comic] body #view-nodes .tp-button svg{width:15px!important;height:15px!important;flex:0 0 auto!important}
+/* 下拉框：给右侧箭头留位置，不然文字被箭头压住 */
+html[data-comic] body #view-nodes select,
+html[data-comic] body .modal-box select{padding:6px 30px 6px 10px!important;min-height:32px!important;font-size:12.5px!important}
 html[data-comic] body input,html[data-comic] body select,html[data-comic] body textarea{
   background:var(--cmi-card)!important;color:var(--cmi-text)!important;
   border:2px solid var(--cmi-line)!important;border-radius:5px!important;
