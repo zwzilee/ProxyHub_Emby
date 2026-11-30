@@ -230,7 +230,8 @@ html[data-comic] body{
   min-height:100vh;
 }
 html[data-comic] body::before,html[data-comic] body::after{display:none!important}
-html[data-comic] body .dm-layer{display:none!important}
+html[data-comic] body #accountModal{display:none!important}
+  html[data-comic] body .dm-layer{display:none!important}
 html[data-comic]{background:var(--cmi-paper)!important}
 html[data-comic] body{overflow-x:hidden!important;overflow-y:visible!important;height:auto!important}
 html[data-comic] body h1,html[data-comic] body h2,html[data-comic] body h3,
@@ -453,7 +454,7 @@ html[data-comic] body .cmi-look-row{display:flex!important;align-items:center!im
   transition:opacity .18s,transform .18s!important;z-index:99999!important}
 #cmiToast.on{opacity:1!important;transform:translate(-50%,0)!important}
 /* 账户弹窗的内容已经搬进设置页，遮罩留着只会挡视线 */
-html[data-comic] body #accountModal{display:none!important}
+
 html[data-comic] body .cmi-row{display:flex!important;align-items:center!important;gap:8px!important;flex-wrap:wrap!important}
 html[data-comic] body .cmi-lab{font-size:12.5px!important;font-weight:800!important;min-width:52px!important;color:var(--cmi-ink)!important}
 html[data-comic] body .cmi-sw{
@@ -737,6 +738,7 @@ const __COMIC_JS = `
 
   /* 账户设置并进设置页 */
   function mergeAccount(){
+    if (mergeAccount.suspend) return;
     try{
       var set = document.getElementById('view-settings');
       var mask = document.getElementById('accountModal');
@@ -1035,17 +1037,40 @@ const __COMIC_JS = `
       if (!sec){
         sec = document.createElement('section');
         sec.className = 'card'; sec.id = 'cmiTgCard';
-        sec.innerHTML = '<h2 style="margin:0 0 6px">日报机器人 '
+        sec.innerHTML = '<h2 style="margin:0 0 6px">数据日报机器人'
           + '<span style="font-size:11.5px;font-weight:600;color:var(--cmi-sub)">Telegram · 每天定时推送</span></h2>'
-          + '<div id="cmiTgState" style="font-size:13px;line-height:1.8">读取中…</div>'
+          + '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px">'
+          + '<label class="cmi-lab" style="display:flex;align-items:center;gap:8px;font-size:13px">'
+          + '<input type="checkbox" id="cmiTgOn" class="ip-checkbox"> 启用日报</label>'
+          + '<label class="cmi-lab" style="display:flex;align-items:center;gap:8px;font-size:13px">发送时间'
+          + '<select id="cmiTgHour" style="flex:1"></select></label>'
+          + '<input type="text" id="cmiTgChat" placeholder="Chat ID（私聊 8734586207 / 群 -100…）">'
+          + '<input type="password" id="cmiTgToken" placeholder="Bot Token（留空不修改）">'
+          + '</div>'
           + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">'
-          + '<button type="button" id="cmiTgOpen">打开日报设置</button>'
+          + '<button type="button" id="cmiTgSave">保存日报设置</button>'
           + '<button type="button" id="cmiTgSend">立即发送日报</button>'
-          + '<button type="button" id="cmiTgTest">发送测试消息</button></div>';
+          + '<button type="button" id="cmiTgTest">发送测试消息</button></div>'
+          + '<div id="cmiTgState" style="font-size:12.5px;line-height:1.8;margin-top:8px;color:var(--cmi-sub)">读取中…</div>';
         var first = view.querySelector('.card');
         if (first && first.parentNode) first.parentNode.insertBefore(sec, first); else view.appendChild(sec);
-        var go = function(){ try{ if (typeof window.openTgPanel === 'function') window.openTgPanel(); else cmiToast('页面里没有 openTgPanel'); }catch(e){ cmiToast('打开失败：' + e.message); } };
-        document.getElementById('cmiTgOpen').onclick = go;
+        var hourSel = document.getElementById('cmiTgHour');
+        for (var i = 0; i < 24; i++){ var o = document.createElement('option'); o.value = String(i); o.textContent = (i < 10 ? '0' + i : i) + ':00'; hourSel.appendChild(o); }
+        document.getElementById('cmiTgSave').onclick = function(){
+          var body = { notify: {
+            tgGroupEnabled: document.getElementById('cmiTgOn').checked,
+            tgGroupChatId: document.getElementById('cmiTgChat').value.trim(),
+            tgGroupHour: parseInt(document.getElementById('cmiTgHour').value, 10),
+            tgGroupBotToken: document.getElementById('cmiTgToken').value.trim() || '********'
+          } };
+          cmiToast('正在保存…');
+          fetch('/api/account', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+            .then(function(r){ return r.json(); })
+            .then(function(d){
+              if (d && d.success){ cmiToast('日报设置已保存 ✓'); tgCard.loaded = false; tgCard(); }
+              else cmiToast('保存失败：' + ((d && d.error) || '未知'));
+            }).catch(function(e){ cmiToast('保存失败：' + e.message); });
+        };
         document.getElementById('cmiTgSend').onclick = function(){
           cmiToast('正在发送…');
           fetch('/api/tg-group-send-report', { method: 'POST' }).then(function(r){ return r.json(); }).then(function(d){
@@ -1059,22 +1084,28 @@ const __COMIC_JS = `
           }).catch(function(e){ cmiToast('测试失败：' + e.message); });
         };
       }
-      var st = document.getElementById('cmiTgState');
-      if (st && !tgCard.loaded){
+      if (!tgCard.loaded){
         fetch('/api/account/notify').then(function(r){ return r.json(); }).then(function(d){
-          if (!d || !d.success) { st.textContent = '读取配置失败'; return; }
+          if (!d || !d.success) return;
           tgCard.loaded = true;
           var on = d.tgGroupEnabled !== false;
-          st.textContent = (on ? '● 已启用' : '○ 未启用')
-            + '　每日 ' + (d.tgGroupHour || 20) + ':00（北京时间）'
-            + '　Chat：' + (d.tgGroupChatId || '未填')
-            + '　Bot Token：' + (d.tgGroupBotToken ? '已配置' : '未配置');
-        }).catch(function(){ st.textContent = '读取配置失败'; });
+          tgCard.hour = d.tgGroupHour || 20;
+          document.getElementById('cmiTgOn').checked = on;
+          document.getElementById('cmiTgHour').value = String(tgCard.hour);
+          document.getElementById('cmiTgChat').value = d.tgGroupChatId || '';
+          document.getElementById('cmiTgState').textContent = (on ? '● 已启用' : '○ 未启用') + '　每天 ' + (tgCard.hour < 10 ? '0' : '') + tgCard.hour + ':00（北京时间）　Chat：' + (d.tgGroupChatId || '未填') + '　Bot：' + (d.tgGroupBotToken ? '已配置' : '未配置');
+        }).catch(function(){});
       }
     }catch(e){}
   }
 
-  function layout(){ avatar(); syncTheme(); hideDashBtn(); geoCard(); mergeAccount(); tgCard(); embyStyle(); bootDash(); dataCards(); number(); tips(); stats(); }
+  function layout(){
+    if (layout.running) return;
+    layout.running = true; layout.selfWrite = true;
+    try { avatar(); syncTheme(); hideDashBtn(); geoCard(); mergeAccount(); tgCard(); embyStyle(); bootDash(); dataCards(); number(); tips(); stats(); }
+    catch (e) {}
+    finally { layout.running = false; setTimeout(function(){ layout.selfWrite = false; }, 80); }
+  }
 
   /* 统计胶囊在首页常驻，原来只有打开「数据统计」弹窗才会拉数据，这里自己拉一遍 */
   function stats(){
@@ -1113,7 +1144,7 @@ const __COMIC_JS = `
   [400, 1000, 2000, 3200, 5000].forEach(function(t){ setTimeout(layout, t); });
   window.addEventListener('load', layout);
   try{
-    var mo = new MutationObserver(function(){ setTimeout(layout, 140); });
+    var mo = new MutationObserver(function(){ if (layout.selfWrite) return; setTimeout(layout, 140); });
     ['view-nodes', 'view-settings'].forEach(function(id){
       var el = document.getElementById(id);
       if (el) mo.observe(el, { childList: true, subtree: true });
