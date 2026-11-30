@@ -545,6 +545,11 @@ html[data-comic] body .cmi-acc-tip{color:var(--cmi-sub)}
 /* 底栏不压内容（底栏本身的样式在上面统一处理） */
 html[data-comic] body .container{padding-bottom:16px!important}
 html[data-comic] body .page-view.active{padding-bottom:132px!important}
+
+/* 关掉节点卡的「液体效果」画布：它 hover 时会铺满整卡，把内容全遮住 */
+html[data-comic] body canvas.sf-canvas{display:none!important;visibility:hidden!important;pointer-events:none!important}
+html[data-comic] body .emby-card[data-sf-active="true"]{background-image:none!important}
+html[data-comic] body .emby-card>.card-header,html[data-comic] body .emby-card>.node-summary,html[data-comic] body .emby-card>.node-detail{position:relative;z-index:2}
 `;
 
 const __COMIC_JS = `
