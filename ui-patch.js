@@ -560,10 +560,10 @@ html[data-comic] body .emby-card .watch-meter,
 html[data-comic] body .emby-card .node-detail,
 html[data-comic] body .emby-card .badge,
 html[data-comic] body .emby-card .node-detail *{
-  text-shadow:0 1px 0 rgba(0,0,0,.55),0 2px 0 rgba(0,0,0,.38),0 4px 8px rgba(0,0,0,.35)
+  text-shadow:none
 }
-html[data-comic] body .emby-card .badge{box-shadow:2px 2px 0 rgba(20,17,15,.25)}
-html[data-comic] body .emby-card .card-title-group *{-webkit-text-stroke:.3px rgba(0,0,0,.25)}
+html[data-comic] body .emby-card .badge{box-shadow:none}
+html[data-comic] body .emby-card .card-title-group *{-webkit-text-stroke:0 transparent}
 html[data-comic] body .emby-card .card-header h2,
 html[data-comic] body .emby-card .card-header h3{text-shadow:0 2px 0 rgba(20,17,15,.28),0 1px 0 #fff}
 
