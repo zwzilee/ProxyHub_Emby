@@ -438,7 +438,7 @@ html[data-comic] body .emby-card{
   background-color:var(--cmi-emby-bg,#fff)!important;
   background-image:var(--cmi-emby-img,none)!important;
   background-size:cover!important;background-position:center!important;
-  height:auto!important;max-height:none!important;overflow:visible!important}
+  height:auto!important}
 html[data-comic] body .cmi-style-body{display:flex!important;flex-direction:column!important;gap:10px!important}
 /* 节点抽屉里的「卡片外观」 */
 html[data-comic] body .cmi-look{margin-top:14px!important;padding-top:12px!important;border-top:1px dashed var(--cmi-line)!important}
@@ -1025,7 +1025,7 @@ const __COMIC_JS = `
     var mo = new MutationObserver(function(){ setTimeout(layout, 140); });
     ['view-nodes', 'view-settings'].forEach(function(id){
       var el = document.getElementById(id);
-      if (el) mo.observe(el, { childList: true, subtree: false });
+      if (el) mo.observe(el, { childList: true, subtree: true });
     });
   }catch(e){}
 
@@ -1038,6 +1038,7 @@ const __COMIC_JS = `
         if (typeof window.toggleNodesCollapse === 'function') window.toggleNodesCollapse();
         else { g.style.display = 'grid'; }
       }
+      setTimeout(paintCards, 60);
     }catch(e){}
   }
   [400, 1200, 2400, 4200].forEach(function(t){ setTimeout(expand, t); });
