@@ -421,6 +421,18 @@ html[data-comic] body #view-nodes button svg,html[data-comic] body #view-nodes .
 /* 下拉框：给右侧箭头留位置，不然文字被箭头压住 */
 html[data-comic] body #view-nodes select,
 html[data-comic] body .modal-box select{padding:6px 30px 6px 10px!important;min-height:32px!important;font-size:12.5px!important}
+/* 上游 .tp-button 自带一层绝对定位的浅色渐变 ::before（z-index:-1 + 白边阴影），
+   贴纸边框外面那圈灰白椭圆就是它 —— 全部关掉 */
+html[data-comic] body .tp-button::before,
+html[data-comic] body .tp-button::after,
+html[data-comic] body #view-nodes button::before,
+html[data-comic] body #view-nodes button::after,
+html[data-comic] body .modal-box button::before,
+html[data-comic] body .modal-box button::after,
+html[data-comic] body .close-x::before,
+html[data-comic] body .close-x::after,
+html[data-comic] body .ds-dock-item::before,
+html[data-comic] body .ds-dock-item::after{display:none!important;content:none!important;background:none!important;box-shadow:none!important}
 /* 底栏：灰色胶囊容器整个去掉，只留三个主题贴纸按钮 */
 html[data-comic] body .ds-dock{
   background:none!important;border:none!important;box-shadow:none!important;
