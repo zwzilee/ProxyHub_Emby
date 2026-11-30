@@ -18,7 +18,7 @@ const WORKER_FILE = process.env.WORKER_FILE || 'worker.obf.js';
 const CF_TOKEN_BIND = process.env.CF_TOKEN_BIND || TOKEN;
 const CF_ZONE_BIND = process.env.CF_ZONE_BIND || ZONES['qwwp.us.ci'];
 const REPORT_HOST = process.env.REPORT_HOST || 'emby';
-const CF_DOMAIN_BIND = process.env.CF_DOMAIN_BIND || 'emby.qwwp.us.ci';
+const CF_DOMAIN_BIND = process.env.CF_DOMAIN_BIND || 'emby2.qwwp.us.ci';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function cf(path, opt = {}) {

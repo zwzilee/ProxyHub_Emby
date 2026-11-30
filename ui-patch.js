@@ -805,7 +805,7 @@ const __COMIC_JS = `
         var st = card.style;
         if (o){
           st.setProperty('background-color', o.c || 'transparent', 'important');
-          st.setProperty('background-image', o.i ? 'linear-gradient(rgba(255,255,255,.32),rgba(255,255,255,.16)), url("' + String(o.i).replace(/"/g, '%22') + '")' : 'none', 'important');
+          st.setProperty('background-image', o.i ? 'linear-gradient(rgba(12,10,9,.30),rgba(12,10,9,.14)), url("' + String(o.i).replace(/"/g, '%22') + '")' : 'none', 'important');
           st.setProperty('background-size', 'cover', 'important');
           st.setProperty('background-position', 'center', 'important');
         }else{
