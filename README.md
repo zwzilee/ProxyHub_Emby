@@ -1,18 +1,18 @@
 # ProxyHub_Emby 部署与日报说明（混淆版）
 
-更新时间：2026-11-30 · 部署的是**混淆版**（官方根目录 `worker.js` 原样，仅末尾追加日报补丁）
+更新时间：2026-12-08 · 部署的是**混淆版**（官方根目录 `worker.js` 原样，仅在末尾追加 `report-patch.js` + `ui-patch.js` 两段明文补丁）
 
 ## 一、线上现状
 
 | 项 | 值 |
 |---|---|
-| Worker 名 | `emby-proxy` |
-| 脚本体积 | 1,696,228 B ≈ 1.62 MiB（免费层上限 3 MiB） |
+| Worker 名 | `emby` |
+| 脚本体积 | 1,767,426 字符 ≈ 1.69 MiB（免费层上限 3 MiB） |
 | D1 数据库 | `emby_proxy_db` · `ca9d3881-2542-483f-96b3-6c98ea8679ed` |
 | 主入口 | https://emby.qwwp.us.ci |
 | 备用入口 | https://emby.qwwp.cc.cd |
 | 管理员密码 | `ADMIN_TOKEN` = `<你设的管理员密码>` |
-| 绑定 | `DB`(D1) · `ADMIN_TOKEN` · `CF_ACCOUNT_ID` · `CF_WORKER_NAME` · `CF_API_TOKEN` · `CF_ZONE_ID` · `REPORT_HOST`(默认 `emby`) |
+| 绑定（共 8 个） | `DB`(D1 `ca9d3881-2542-483f-96b3-6c98ea8679ed`) · `ADMIN_TOKEN` · `CF_ACCOUNT_ID` · `CF_WORKER_NAME`(`emby`) · `CF_API_TOKEN` · `CF_DOMAIN` · `CF_ZONE_ID` · `REPORT_HOST`(默认 `emby`) |
 | 绑定 `CF_DOMAIN` | 「测速与 DNS」页要用的记录名，默认 `emby.qwwp.us.ci`（Worker 路由 + 普通 CNAME，**橙云要关**（灰云）：关了才不改写内容，测速下发优选 IP 才有意义；自定义域那条 AAAA 是只读的，别用）；想换改成 `deploy.mjs` 里的 `CF_DOMAIN_BIND`（或环境变量）后重推 |
 | Cron | `0 * * * *` |
 | 兼容日期 | 2026-11-01 |
@@ -259,3 +259,26 @@ node proxyhub/upgrade.mjs --rollback    # 回滚到上一次升级前的成品�
 3. 默认地址是空的（不预置任何面板地址）。
 
 **注意**：这个 App 会调 `/api/login`、`/api/routes`、`/api/config`、`/api/watch/status`、`/api/keepalive/{status,run,notices,streamtest}`、`/api/test-notify`。当前面板 4.1.4（明文/混淆两份都 grep 过）**没有 keepalive 那组接口**，所以登录和节点列表能用，保号提醒那部分会 404。要用全功能，需要给 Worker 补一个兼容层。
+
+---
+
+## 十二、2026-12-08 这轮改了什么
+
+| 改动 | 文件 | 说明 |
+|---|---|---|
+| 近 7 天流量漏算昨天 | `report-patch.js` | 时间窗第二段误用 `add(sToday, s2_6)`，昨天整天被跳过；改为 `add(add(sToday, sYday), s2_6)` |
+| GraphQL 被限流（`Rate limited`） | `report-patch.js` | 包一层 `fetch`，只拦 `/client/v4/graphql`，5 分钟内同 query 走内存缓存；只缓存 200 且响应里不含 `errors` 的 |
+| TG 日报只能发一个群 | `report-patch.js` | `__tgTargets()` 按 `/[\s,;，；|]+/` 拆多目标，支持 `-100…:话题id`、`@频道`、`t.me/c/…/话题id` 链接；覆盖 `sendTgGroup()` 逐个发并带 `message_thread_id`，话题不在时自动降级发到群主目录 |
+| 卡片外观设置从来没生效 | `ui-patch.js` | 上游节点卡既没有 `data-prefix` 也没有 `.card-prefix`，`paintCards()` 取到空前缀去读空 key；新增 `cardPrefixOf()`，从 `[data-bw]` / `input.node-cb[value]` / `.card-prefix` 兜底拿前缀 |
+| 节点卡统一背景 | `ui-patch.js` | `.emby-card` 用奶白纱 + 固定图 `url("https://img.ixxxi.cc.cd/file/dc/XqdeWRA8.webp")`，`background-size:cover,cover`；为了让纱上文字看得见，卡片内 `span` 的 `#fff` 改成 `var(--cmi-text)` |
+| 一个面板步骤失败就整页空白 | `ui-patch.js` | `layout()` 原来整串套一个 try，`mergeAccount()` 一挂，后面 `bootDash()` / `dataCards()` / `stats` 全不执行（表现就是「首屏统计卡不见了」）；改成逐步 `try` + `console.warn('[cmi] step failed:', …)` |
+
+上线后面板上那三个错，真实原因分别是：
+
+| 面板报错 | 真正原因 | 处理 |
+|---|---|---|
+| `清理失败: [{"code":10000,"message":"Authentication error"}]`、节点卡「获取异常」 | `CF_API_TOKEN` 这只 token 被 CF 判死；连续认证失败后触发 `10502 Too many authentication failures`，熔断期内所有请求都回 10000 | 换有效 token：`CF_TOKEN=… CF_TOKEN_OVERRIDE=… node cf-deploy.js`（重推脚本时替换绑定） |
+| 「CF 请求 今天 0 次」 | `emby.qwwp.us.ci` 是**灰云** CNAME → `saas.sin.fan`（`proxied:false`），Zone 级统计对这个 host 天然是 0 | 要真实流量得用账号级 Workers 指标，或改橙云（会失去优选 IP 的意义） |
+| 卡片背景图不显示 | 图床对非浏览器请求直接 RST | 换支持直链的图床（`http://` 地址在 https 页面会被浏览器拦，补丁会弹提示） |
+
+> 改绑定时 `PUT /accounts/{id}/workers/scripts/{name}/settings` 会返回 `405 Method not allowed for this authentication scheme`。可行做法是**重新上传整份脚本**，用 multipart 在 metadata 里带全部 bindings（`cf-deploy.js` 就这么干，它还支持 `CF_TOKEN_OVERRIDE` 顺手换掉 `CF_API_TOKEN`）。
