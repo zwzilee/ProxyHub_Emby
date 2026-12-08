@@ -1160,10 +1160,33 @@ const __COMIC_JS = `
       return (0.299 * r + 0.587 * g + 0.114 * b) < 150;
     }catch(e){ return false; }
   }
+  /* 卡片上的短路径后缀：上游节点卡既没有 data-prefix，也没有 .card-prefix，
+     真正带前缀的是卡片里的带宽占位 [data-bw] 和节点勾选框 input.node-cb[value]。
+     以前只认前两种，取到空串 → 永远读 cmi.card.（空 key），所以存进去的底色/背景图
+     刷新后一次都没被用上。 */
+  function cardPrefixOf(card){
+    try{
+      var p = card.getAttribute('data-prefix');
+      if (!p){
+        var bw = card.querySelector('[data-bw]');
+        if (bw) p = bw.getAttribute('data-bw');
+      }
+      if (!p){
+        var cb = card.querySelector('input.node-cb[value]');
+        if (cb) p = cb.value;
+      }
+      if (!p){
+        var t = card.querySelector('.card-prefix');
+        if (t) p = t.textContent;
+      }
+      return String(p || '').trim().replace(/^[/]+|[/]+$/g, '');
+    }catch(e){ return ''; }
+  }
   function paintCards(){
     try{
       document.querySelectorAll('.emby-card').forEach(function(card){
-        var pre = (card.getAttribute('data-prefix') || ((card.querySelector('.card-prefix') || {}).textContent || '')).trim().replace(/^[/]+|[/]+$/g, '');
+        var pre = cardPrefixOf(card);
+        if (!pre) return;
         var o = cardStyleOf(pre);
         var st = card.style;
         if (o){
@@ -1223,7 +1246,14 @@ const __COMIC_JS = `
         box.querySelector('#cmiLookApply').onclick = function(){
           var pre = lookPrefix();
           if (!pre){ cmiToast('先填短路径后缀，再点应用'); return; }
-          localStorage.setItem(cardKey(pre), JSON.stringify({ c: box.querySelector('#cmiLookColor').value, i: box.querySelector('#cmiLookImg').value.trim() }));
+          var img = box.querySelector('#cmiLookImg').value.trim();
+          /* https 页面里的 http 图片会被浏览器的混合内容策略直接拦掉（背景图同样算），
+             不是没保存，是浏览器不给加载 —— 这里提前说清楚 */
+          if (img && location.protocol === 'https:' && /^http:\/\//i.test(img)) {
+            cmiToast('http 图片在 https 页面会被浏览器拦，换成 https 地址');
+            return;
+          }
+          localStorage.setItem(cardKey(pre), JSON.stringify({ c: box.querySelector('#cmiLookColor').value, i: img }));
           paintCards();
           cmiToast('已保存 /' + pre + ' 的卡片外观');
         };
