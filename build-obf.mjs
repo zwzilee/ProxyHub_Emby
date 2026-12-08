@@ -1,4 +1,4 @@
-﻿// 拼装：上游混淆主体 + 日报补丁 + 界面补丁 → dist/worker.obf.js（可直接部署）
+// 拼装：上游混淆主体 + 日报补丁 + 界面补丁 → dist/worker.obf.js（可直接部署）
 // 用法：node build-obf.mjs            生成 dist/worker.obf.js
 //       node build-obf.mjs --test     额外生成 src/obf-test.mjs（本地 node 里能 import 的副本）
 import fs from 'node:fs';
@@ -8,11 +8,23 @@ const HERE = import.meta.dirname;
 const OBF = process.env.OBF_SRC || path.join(HERE, 'src', 'worker.base.js');
 const PATCH = path.join(HERE, 'report-patch.js');
 const UI = path.join(HERE, 'ui-patch.js');
+const GEO = path.join(HERE, 'geo-patch.js');
 const OUT = path.join(HERE, 'dist', 'worker.obf.js');
 
-const obf = fs.readFileSync(OBF, 'utf8');
+const obfRaw = fs.readFileSync(OBF, 'utf8');
 const patch = fs.readFileSync(PATCH, 'utf8');
 const ui = fs.readFileSync(UI, 'utf8');
+const geo = fs.readFileSync(GEO, 'utf8');
+
+// 地理围栏靠「把主体唯一的 export default 换成可引用变量」实现，替换前必须精确成立
+if ((obfRaw.match(/export\s+default/g) || []).length !== 1) {
+  throw new Error('混淆主体里 export default 不是恰好 1 处，geo 包装无法安全替换');
+}
+if (!/export\s+default\s*\{\s*async\s*'fetch'\s*\(/.test(obfRaw)) {
+  throw new Error("export default 不是 {async 'fetch'(…)} 形态，geo 包装需重写");
+}
+const obf = obfRaw.replace(/export\s+default\s*\{/, 'const __phUpstream={');
+if (obf === obfRaw) throw new Error('主体 export default 替换失败');
 
 // 体检：补丁靠这几个顶层声明活着，上游一改就得先看这里
 if (!/function htmlResponse\s*\(/.test(obf)) throw new Error('混淆主体里没找到 function htmlResponse，UI 补丁会失效');
@@ -23,7 +35,8 @@ if (!obf.trimEnd().endsWith('}')) throw new Error('混淆主体结尾不是 }，
 
 const out = obf
   + '\n\n/* ==== 日报补丁（追加，混淆主体未改动）==== */\n' + patch
-  + '\n\n/* ==== 界面补丁：登录页 + 漫画面板 + 地图格子（追加，混淆主体未改动）==== */\n' + ui;
+  + '\n\n/* ==== 界面补丁：登录页 + 漫画面板 + 地图格子（追加，混淆主体未改动）==== */\n' + ui
+  + '\n\n/* ==== 地理围栏补丁：emby.qwwp.us.ci 仅允许 CN/TW/HK/JP/SG/US ==== */\n' + geo;
 
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, out);

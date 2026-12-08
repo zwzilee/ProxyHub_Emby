@@ -282,3 +282,20 @@ node proxyhub/upgrade.mjs --rollback    # 回滚到上一次升级前的成品�
 | 卡片背景图不显示 | 图床对非浏览器请求直接 RST | 换支持直链的图床（`http://` 地址在 https 页面会被浏览器拦，补丁会弹提示） |
 
 > 改绑定时 `PUT /accounts/{id}/workers/scripts/{name}/settings` 会返回 `405 Method not allowed for this authentication scheme`。可行做法是**重新上传整份脚本**，用 multipart 在 metadata 里带全部 bindings（`cf-deploy.js` 就这么干，它还支持 `CF_TOKEN_OVERRIDE` 顺手换掉 `CF_API_TOKEN`）。
+
+### 地理围栏：emby 只对中国 / 台湾 / 香港 / 日本 / 新加坡 / 美国开放
+
+只作用于 `emby.qwwp.us.ci`，**其他子域（`abc.qwwp.us.ci` 之类）完全不受影响**；命中黑名单地区返回一个 403 提示页。
+
+没走 WAF（那只 token 没有 `Zone.WAF` 权限，`/zones/{zid}/rulesets` 与 `/firewall/rules` 全是 403），而是在 Worker 入口包了一层：
+
+| 步骤 | 做法 |
+|---|---|
+| 1 | `build-obf.mjs` 把主体里唯一的 `export default{` 换成 `const __phUpstream={`（替换前后都会校验处数与形态，不成立直接抛错） |
+| 2 | `geo-patch.js` 末尾 `export default Object.assign({}, __phUpstream, { fetch })`，只包 `fetch`，`scheduled` 等成员原样保留 |
+| 3 | `fetch` 里检查 `http.host` 是否 `emby.qwwp.us.ci` / `emby.qwwp.us.ci:443`，是则看 `request.cf.country`，不在 `__GEO_ALLOW` 就返回 403 页 |
+
+- 改白名单：改 `geo-patch.js` 里的 `__GEO_ALLOW` → `node build-obf.mjs` → 部署。
+- 撤掉：删 `build-obf.mjs` 里对 `geo-patch.js` 的拼接和 `__phUpstream` 那一步替换。
+- 坑：导出用 `Object.create(null)` 会被 CF 拒（`10021 Exported value's prototype chain does not end in Object`），必须用普通对象。
+- 取不到 `request.cf.country` 时一律放行，避免把正常访问挡了。
