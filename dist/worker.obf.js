@@ -326,6 +326,59 @@ sendTgGroup = async function(cfg, text){
   return __tgSendBase(cfg, text);
 };
 
+/* ==========================================================================
+   CF GraphQL Analytics 结果缓存
+   --------------------------------------------------------------------------
+   面板「流量与请求」每次加载会对今天 / 近 7 天 / 近 30 天三个窗口各发一次
+   api.cloudflare.com/client/v4/graphql。CF 对这条接口的限流窗是 5 分钟 300 次
+   （按账号或 token 计），连续刷新几次就会返回
+   "Rate limited. Please wait and consider throttling your request speed"，
+   而混淆主体会把这段原文直接透到格子里。
+   这里只在 fetch 外面套一层 5 分钟 TTL 缓存：同样的 query 体在同一个 isolate 内
+   5 分钟只真正打一次 CF，刷新多少下都不再加压；非 graphql 请求完全透传。
+   ========================================================================== */
+(function () {
+  if (typeof globalThis.fetch !== 'function') return;
+  var __ttl = 300 * 1000;
+  var __store = globalThis.__cmiGql || (globalThis.__cmiGql = new Map());
+  var __origFetch = globalThis.fetch;
+  function __hash(s) {
+    var h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return h.toString(36);
+  }
+  globalThis.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (url.indexOf('/client/v4/graphql') < 0) return __origFetch.call(this, input, init);
+    var body = (init && init.body) || '';
+    var key = __hash(url + '|' + (typeof body === 'string' ? body : ''));
+    var now = Date.now();
+    var hit = __store.get(key);
+    if (hit && hit.exp > now) {
+      return Promise.resolve(new Response(hit.text, { headers: { 'content-type': 'application/json' } }));
+    }
+    return __origFetch.call(this, input, init).then(function (res) {
+      try {
+        if (res && res.status === 200) {
+          return res.clone().text().then(function (t) {
+            try {
+              if (t.indexOf('"errors"') === -1) {
+                __store.set(key, { text: t, exp: Date.now() + __ttl });
+                if (__store.size > 64) {
+                  var it = __store.keys().next();
+                  if (!it.done) __store.delete(it.value);
+                }
+              }
+            } catch (e) {}
+            return res;
+          });
+        }
+      } catch (e) {}
+      return res;
+    });
+  };
+})();
+
 
 /* ==== 界面补丁：登录页 + 漫画面板 + 地图格子（追加，混淆主体未改动）==== */
 /* ==========================================================================
