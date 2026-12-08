@@ -611,7 +611,7 @@ const __COMIC_JS = `
         inp.setAttribute('data-cmi-tg','1');
         if (inp.type !== 'text') inp.type = 'text';
         inp.placeholder = '8734586207,-1002233445566:12,@你的频道';
-        inp.title = '多个目标用逗号/分号/空格/换行分隔；chat:threadId 发到超级群的话题子板块；@name 发到频道';
+        inp.title = '多个目标用逗号/分号/空格/换行分隔；chat:threadId 发到超级群的话题子板块；@name 发到频道；也可以直接粘 https://t.me/c/4498498668/406 这种链接';
       }
     }catch(e){}
   }

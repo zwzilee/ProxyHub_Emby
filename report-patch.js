@@ -244,7 +244,17 @@ function __tgTargets(raw) {
   String(raw || '').split(/[\s,;，；|]+/).forEach(function (seg) {
     seg = seg.trim();
     if (!seg) return;
-    const m = seg.match(/^(-?\d+|@[A-Za-z0-9_]+)(?::(\d+))?$/);
+    // 支持直接粘链接：t.me/c/4498498668/406 → chat_id -1004498498668 + thread 406
+    //                  t.me/mychannel/123     → @mychannel + thread 123
+    let m = seg.match(/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:c\/)?([A-Za-z0-9_]+)(?:\/(\d+))?\/?$/i);
+    if (m) {
+      const id = m[1];
+      const msg = m[2] || '';
+      if (/^\d+$/.test(id)) out.push({ chat: '-100' + id, thread: msg });
+      else out.push({ chat: '@' + id, thread: msg });
+      return;
+    }
+    m = seg.match(/^(-?\d+|@[A-Za-z0-9_]+)(?::(\d+))?$/);
     if (!m) { out.push({ chat: seg, thread: '' }); return; }
     out.push({ chat: m[1], thread: m[2] || '' });
   });
@@ -271,19 +281,29 @@ sendTgGroup = async function (cfg, text) {
   const targets = __tgTargets(cfg && cfg.chatId);
   if (!targets.length) return false;
 
+  const url = 'https://api.telegram.org/bot' + token + '/sendMessage';
+  const push = async function (t, withThread) {
+    const payload = { chat_id: t.chat, text: text };
+    if (withThread && t.thread) payload.message_thread_id = Number(t.thread);
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (r && r.ok) return { ok: true, txt: '' };
+    const txt = r ? String(await r.text()).slice(0, 200) : 'no response';
+    return { ok: false, txt: txt };
+  };
+
   let ok = 0;
   let lastErr = '';
   for (const t of targets) {
     try {
-      const payload = { chat_id: t.chat, text: text };
-      if (t.thread) payload.message_thread_id = Number(t.thread);
-      const r = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (r && r.ok) { ok++; continue; }
-      lastErr = r ? String(await r.text()).slice(0, 200) : 'no response';
+      let res = await push(t, true);
+      // 话题 id 不对（不是 forum、不是话题根消息）时退一步发到群主目录，别整条丢
+      if (!res.ok && t.thread) res = await push(t, false);
+      if (res.ok) { ok++; continue; }
+      lastErr = res.txt;
     } catch (e) {
       lastErr = String((e && e.message) || e).slice(0, 200);
     }
