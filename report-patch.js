@@ -104,7 +104,8 @@ const __xUsage = async function (env) {
   const [sToday, sYday, s2_6, s7_14, s15_29] = seg;
   const bad = seg.some(function (v) { return v === null; });
   const add = function (a, b) { return (a === null || b === null) ? null : a + b; };
-  const d7 = add(add(sToday, s2_6), 0);
+  // 近 7 天 = 今天 + 昨天 + 第 2~6 天；原来漏了昨天，日报里的 7 天总量会少一整天的流量
+  const d7 = add(add(sToday, sYday), s2_6);
   const d15 = add(d7, s7_14);
   const d30 = add(d15, s15_29);
   return { today: sToday, yday: sYday, d7: d7, d15: d15, d30: d30, partial: bad };

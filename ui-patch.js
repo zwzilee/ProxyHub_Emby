@@ -436,7 +436,7 @@ html[data-comic] body .ds-dock-item::before,
 html[data-comic] body .ds-dock-item::after{display:none!important;content:none!important;background:none!important;box-shadow:none!important}
 /* Emby 节点卡：底色/背景图由设置页控制；卡片默认按内容完整撑开，不再被固定高度截断 */
 html[data-comic] body .emby-card{
-  background-color:var(--cmi-emby-bg,#fff)!important;
+  background-color:var(--cmi-emby-bg,var(--cmi-card))!important;
   background-image:var(--cmi-emby-img,none)!important;
   background-size:cover!important;background-position:center!important;
   height:auto!important}
@@ -502,7 +502,7 @@ html[data-comic] body .stat-pill,html[data-comic] body .badge,html[data-comic] b
   box-shadow:2px 2px 0 var(--cmi-shadow)!important;font-weight:700!important;
 }
 html[data-comic] body .node-grid>div,html[data-comic] body .node-card,html[data-comic] body .emby-card{
-  background-color:var(--cmi-emby-bg,#fff)!important;border:2px solid var(--cmi-line)!important;
+  background-color:var(--cmi-emby-bg,var(--cmi-card))!important;border:2px solid var(--cmi-line)!important;
   border-radius:5px!important;box-shadow:3px 3px 0 var(--cmi-shadow)!important;
 }
 html[data-comic] body .node-grid>div:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--cmi-shadow)!important}
@@ -568,19 +568,40 @@ html[data-comic] body .emby-card .card-title-group *{-webkit-text-stroke:0 trans
 html[data-comic] body .emby-card .card-header h2,
 html[data-comic] body .emby-card .card-header h3{text-shadow:0 2px 0 rgba(20,17,15,.28),0 1px 0 #fff}
 
-html[data-comic] body .emby-card,
+/* 只有「自己贴了深色底/底图」的卡片才把文字刷白（JS 打 data-cmi-ink="light"）。
+   原来无条件 #fff!important，卡片默认是 --cmi-emby-bg:#fff 纸白底 → 白底白字，
+   浅色主题下整张节点卡的标题、延迟、观看下限全部看不见。 */
+html[data-comic] body .emby-card[data-cmi-ink="light"],
+html[data-comic] body .emby-card[data-cmi-ink="light"] .card-title-group,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .card-title-group *,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .node-summary,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .node-summary *,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .watch-meter,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .watch-meter *,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .node-detail,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .node-detail *,
+html[data-comic] body .emby-card[data-cmi-ink="light"] strong,
+html[data-comic] body .emby-card[data-cmi-ink="light"] small,
+html[data-comic] body .emby-card[data-cmi-ink="light"] span{color:#fff!important}
+html[data-comic] body .emby-card[data-cmi-ink="light"] .badge{background:#14110f!important;color:#fffdf5!important;border:2px solid #14110f!important}
+/* 默认纸底卡片：文字跟主题走，保证和底色有对比 */
 html[data-comic] body .emby-card .card-title-group,
-html[data-comic] body .emby-card .card-title-group *,
+html[data-comic] body .emby-card .card-title,
 html[data-comic] body .emby-card .node-summary,
 html[data-comic] body .emby-card .node-summary *,
 html[data-comic] body .emby-card .watch-meter,
-html[data-comic] body .emby-card .watch-meter *,
 html[data-comic] body .emby-card .node-detail,
 html[data-comic] body .emby-card .node-detail *,
+html[data-comic] body .emby-card .card-prefix,
 html[data-comic] body .emby-card strong,
 html[data-comic] body .emby-card small,
-html[data-comic] body .emby-card span{color:#fff!important}
-html[data-comic] body .emby-card .badge{background:#14110f!important;color:#fffdf5!important;border:2px solid #14110f!important}
+html[data-comic] body .emby-card span{color:var(--cmi-text)!important}
+html[data-comic] body .emby-card .card-header h2,
+html[data-comic] body .emby-card .card-header h3,
+html[data-comic] body .emby-card .card-title-group h2,
+html[data-comic] body .emby-card .card-title-group h3{color:var(--cmi-ink)!important}
+html[data-comic] body .emby-card input,
+html[data-comic] body .emby-card select{background:var(--cmi-soft,#efeadd)!important;color:var(--cmi-text)!important}
 `;
 
 const __COMIC_JS = `
@@ -799,6 +820,16 @@ const __COMIC_JS = `
     if (!raw) return null;
     try{ var o = JSON.parse(raw); return (o && (o.c || o.i)) ? o : null; }catch(e){ return null; }
   }
+  /* 判断自定义底色够不够深：深色底/带底图的卡片才把字刷白 */
+  function isDarkBg(hex){
+    try{
+      var s = String(hex || '').replace('#', '');
+      if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+      if (s.length < 6) return false;
+      var r = parseInt(s.substr(0, 2), 16), g = parseInt(s.substr(2, 2), 16), b = parseInt(s.substr(4, 2), 16);
+      return (0.299 * r + 0.587 * g + 0.114 * b) < 150;
+    }catch(e){ return false; }
+  }
   function paintCards(){
     try{
       document.querySelectorAll('.emby-card').forEach(function(card){
@@ -810,11 +841,13 @@ const __COMIC_JS = `
           st.setProperty('background-image', o.i ? 'linear-gradient(rgba(12,10,9,.30),rgba(12,10,9,.14)), url("' + String(o.i).replace(/"/g, '%22') + '")' : 'none', 'important');
           st.setProperty('background-size', 'cover', 'important');
           st.setProperty('background-position', 'center', 'important');
+          card.setAttribute('data-cmi-ink', (o.i || isDarkBg(o.c)) ? 'light' : 'dark');
         }else{
           st.removeProperty('background-color');
           st.removeProperty('background-image');
           st.removeProperty('background-size');
           st.removeProperty('background-position');
+          card.removeAttribute('data-cmi-ink');
         }
       });
     }catch(e){}
