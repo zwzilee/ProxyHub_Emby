@@ -764,10 +764,10 @@ html[data-comic] body .close-x::before,
 html[data-comic] body .close-x::after,
 html[data-comic] body .ds-dock-item::before,
 html[data-comic] body .ds-dock-item::after{display:none!important;content:none!important;background:none!important;box-shadow:none!important}
-/* Emby 节点卡：默认固定背景图（带一层墨纱保证白字可读）；单卡自定义的底色/底图由 paintCards 覆盖 */
+/* Emby 节点卡：默认铺这张固定背景图，上面压一层奶白纱，原本的深色字照旧读得清 */
 html[data-comic] body .emby-card{
-  background-color:var(--cmi-emby-bg,#2a2730)!important;
-  background-image:linear-gradient(rgba(12,10,9,.46),rgba(12,10,9,.26)),
+  background-color:var(--cmi-emby-bg,var(--cmi-card))!important;
+  background-image:linear-gradient(rgba(255,255,255,.72),rgba(255,255,255,.5)),
     var(--cmi-emby-img,url("https://img.ixxxi.cc.cd/file/dc/XqdeWRA8.webp"))!important;
   background-size:cover,cover!important;background-position:center,center!important;
   background-repeat:no-repeat,no-repeat!important;
@@ -834,7 +834,7 @@ html[data-comic] body .stat-pill,html[data-comic] body .badge,html[data-comic] b
   box-shadow:2px 2px 0 var(--cmi-shadow)!important;font-weight:700!important;
 }
 html[data-comic] body .node-grid>div,html[data-comic] body .node-card,html[data-comic] body .emby-card{
-  background-color:var(--cmi-emby-bg,#2a2730)!important;border:2px solid var(--cmi-line)!important;
+  background-color:var(--cmi-emby-bg,var(--cmi-card))!important;border:2px solid var(--cmi-line)!important;
   border-radius:5px!important;box-shadow:3px 3px 0 var(--cmi-shadow)!important;
 }
 html[data-comic] body .node-grid>div:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--cmi-shadow)!important}
@@ -881,7 +881,7 @@ html[data-comic] body .page-view.active{padding-bottom:132px!important}
 
 /* 关掉节点卡的「液体效果」画布：它 hover 时会铺满整卡，把内容全遮住 */
 html[data-comic] body canvas.sf-canvas{display:none!important;visibility:hidden!important;pointer-events:none!important}
-html[data-comic] body .emby-card[data-sf-active="true"]{background-image:none!important}
+/* 液体效果的画布已关掉，hover 时不用再清背景图，固定底图保持不动 */
 html[data-comic] body .emby-card>.card-header,html[data-comic] body .emby-card>.node-summary,html[data-comic] body .emby-card>.node-detail{position:relative;z-index:2}
 
 /* 节点卡：自定义底图时压一层奶白纱，文字加硬边投影（立体贴纸字） */
@@ -898,7 +898,7 @@ html[data-comic] body .emby-card .node-detail *{
 html[data-comic] body .emby-card .badge{box-shadow:none}
 html[data-comic] body .emby-card .card-title-group *{-webkit-text-stroke:0 transparent}
 html[data-comic] body .emby-card .card-header h2,
-html[data-comic] body .emby-card .card-header h3{text-shadow:0 1px 3px rgba(0,0,0,.6)}
+html[data-comic] body .emby-card .card-header h3{text-shadow:0 2px 0 rgba(20,17,15,.28),0 1px 0 #fff}
 
 /* 只有「自己贴了深色底/底图」的卡片才把文字刷白（JS 打 data-cmi-ink="light"）。
    原来无条件 #fff!important，卡片默认是 --cmi-emby-bg:#fff 纸白底 → 白底白字，
@@ -916,9 +916,6 @@ html[data-comic] body .emby-card[data-cmi-ink="light"] strong,
 html[data-comic] body .emby-card[data-cmi-ink="light"] small,
 html[data-comic] body .emby-card[data-cmi-ink="light"] span{color:#fff!important}
 html[data-comic] body .emby-card[data-cmi-ink="light"] .badge{background:#14110f!important;color:#fffdf5!important;border:2px solid #14110f!important}
-/* 深色底图上，上游给 node-detail / watch-meter 的浅色半透明底会发白，压成墨色 */
-html[data-comic] body .emby-card[data-cmi-ink="light"] .node-detail,
-html[data-comic] body .emby-card[data-cmi-ink="light"] .watch-meter{background:rgba(12,10,9,.34)!important;border-color:rgba(255,255,255,.22)!important}
 /* 默认纸底卡片：文字跟主题走，保证和底色有对比 */
 html[data-comic] body .emby-card .card-title-group,
 html[data-comic] body .emby-card .card-title,
@@ -1206,8 +1203,6 @@ const __COMIC_JS = `
           st.removeProperty('background-size');
           st.removeProperty('background-position');
           card.removeAttribute('data-cmi-ink');
-          /* 没有自定义 = 用默认固定背景图，配白字 */
-          card.setAttribute('data-cmi-ink', 'light');
         }
       });
     }catch(e){}
