@@ -597,6 +597,29 @@ const __COMIC_JS = `
   }
   syncTheme();
   document.addEventListener('DOMContentLoaded', syncTheme);
+
+  /* TG 日报机器人：Chat 输入框放开成多目标 —— 多管理员 / 频道 / 超级群话题子板块
+     上游保存接口只做 trim 不做格式校验，存进去的字符串原样落到 app_config，
+     发送端（report-patch.js 覆盖的 sendTgGroup）按逗号拆开逐个发。 */
+  function tgTargets(){
+    try{
+      var cards = document.querySelectorAll('.emby-card');
+      for (var ci = 0; ci < cards.length; ci++) {
+        if (String(cards[ci].textContent||'').indexOf('数据日报机器人') < 0) continue;
+        var inp = cards[ci].querySelector('input[name="tgGroupChatId"]') || cards[ci].querySelector('input');
+        if (!inp || inp.getAttribute('data-cmi-tg') === '1') return;
+        inp.setAttribute('data-cmi-tg','1');
+        if (inp.type !== 'text') inp.type = 'text';
+        inp.placeholder = '8734586207,-1002233445566:12,@你的频道';
+        inp.title = '多个目标用逗号/分号/空格/换行分隔；chat:threadId 发到超级群的话题子板块；@name 发到频道';
+      }
+    }catch(e){}
+  }
+  tgTargets();
+  document.addEventListener('DOMContentLoaded', tgTargets);
+  try{
+    new MutationObserver(tgTargets).observe(document.body,{childList:true,subtree:true});
+  }catch(e){}
   try{
     new MutationObserver(syncTheme).observe(document.documentElement,{attributes:true,attributeFilter:['class']});
     new MutationObserver(syncTheme).observe(document.body,{attributes:true,attributeFilter:['class']});

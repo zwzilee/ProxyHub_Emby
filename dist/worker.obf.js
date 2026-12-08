@@ -308,8 +308,24 @@ ddlOnce = function (key, fn) {
 
 
 /* 测试消息文案换成当前日报格式（上游那句是老的“节点TOP10/播放器前五/地区前五”） */
-const __tgSendBase = sendTgGroup;
-sendTgGroup = async function(cfg, text){
+/* 顺手把发送端改成多目标：
+   chatId 现在可以填一串目标，用逗号 / 分号 / 空格 / 换行分隔，就实现了「多管理员」；
+   每项写成 `chat:threadId` 就往超级群的话题目录（子板块）里发。例：
+     8734586207,-1002233445566:12,@mychannel
+   上游 getTgGroupCfg 只校验 chatId 非空，store 里原样存字符串，所以不用动数据库。 */
+function __tgTargets(raw) {
+  const out = [];
+  String(raw || '').split(/[\s,;，；|]+/).forEach(function (seg) {
+    seg = seg.trim();
+    if (!seg) return;
+    const m = seg.match(/^(-?\d+|@[A-Za-z0-9_]+)(?::(\d+))?$/);
+    if (!m) { out.push({ chat: seg, thread: '' }); return; }
+    out.push({ chat: m[1], thread: m[2] || '' });
+  });
+  return out;
+}
+
+sendTgGroup = async function (cfg, text) {
   try {
     if (typeof text === 'string' && text.indexOf('TG 群机器人日报测试成功') !== -1) {
       text = [
@@ -323,7 +339,31 @@ sendTgGroup = async function(cfg, text){
       ].join('\n');
     }
   } catch (e) {}
-  return __tgSendBase(cfg, text);
+
+  const token = String((cfg && cfg.botToken) || '').trim();
+  if (!token) return false;
+  const targets = __tgTargets(cfg && cfg.chatId);
+  if (!targets.length) return false;
+
+  let ok = 0;
+  let lastErr = '';
+  for (const t of targets) {
+    try {
+      const payload = { chat_id: t.chat, text: text };
+      if (t.thread) payload.message_thread_id = Number(t.thread);
+      const r = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (r && r.ok) { ok++; continue; }
+      lastErr = r ? String(await r.text()).slice(0, 200) : 'no response';
+    } catch (e) {
+      lastErr = String((e && e.message) || e).slice(0, 200);
+    }
+  }
+  if (!ok && lastErr) console.warn('[cmi] tg send failed:', lastErr);
+  return ok > 0;
 };
 
 /* ==========================================================================
@@ -980,6 +1020,29 @@ const __COMIC_JS = `
   }
   syncTheme();
   document.addEventListener('DOMContentLoaded', syncTheme);
+
+  /* TG 日报机器人：Chat 输入框放开成多目标 —— 多管理员 / 频道 / 超级群话题子板块
+     上游保存接口只做 trim 不做格式校验，存进去的字符串原样落到 app_config，
+     发送端（report-patch.js 覆盖的 sendTgGroup）按逗号拆开逐个发。 */
+  function tgTargets(){
+    try{
+      var cards = document.querySelectorAll('.emby-card');
+      for (var ci = 0; ci < cards.length; ci++) {
+        if (String(cards[ci].textContent||'').indexOf('数据日报机器人') < 0) continue;
+        var inp = cards[ci].querySelector('input[name="tgGroupChatId"]') || cards[ci].querySelector('input');
+        if (!inp || inp.getAttribute('data-cmi-tg') === '1') return;
+        inp.setAttribute('data-cmi-tg','1');
+        if (inp.type !== 'text') inp.type = 'text';
+        inp.placeholder = '8734586207,-1002233445566:12,@你的频道';
+        inp.title = '多个目标用逗号/分号/空格/换行分隔；chat:threadId 发到超级群的话题子板块；@name 发到频道';
+      }
+    }catch(e){}
+  }
+  tgTargets();
+  document.addEventListener('DOMContentLoaded', tgTargets);
+  try{
+    new MutationObserver(tgTargets).observe(document.body,{childList:true,subtree:true});
+  }catch(e){}
   try{
     new MutationObserver(syncTheme).observe(document.documentElement,{attributes:true,attributeFilter:['class']});
     new MutationObserver(syncTheme).observe(document.body,{attributes:true,attributeFilter:['class']});
