@@ -434,11 +434,13 @@ html[data-comic] body .close-x::before,
 html[data-comic] body .close-x::after,
 html[data-comic] body .ds-dock-item::before,
 html[data-comic] body .ds-dock-item::after{display:none!important;content:none!important;background:none!important;box-shadow:none!important}
-/* Emby 节点卡：底色/背景图由设置页控制；卡片默认按内容完整撑开，不再被固定高度截断 */
+/* Emby 节点卡：默认固定背景图（带一层墨纱保证白字可读）；单卡自定义的底色/底图由 paintCards 覆盖 */
 html[data-comic] body .emby-card{
-  background-color:var(--cmi-emby-bg,var(--cmi-card))!important;
-  background-image:var(--cmi-emby-img,none)!important;
-  background-size:cover!important;background-position:center!important;
+  background-color:var(--cmi-emby-bg,#2a2730)!important;
+  background-image:linear-gradient(rgba(12,10,9,.46),rgba(12,10,9,.26)),
+    var(--cmi-emby-img,url("https://img.ixxxi.cc.cd/file/dc/XqdeWRA8.webp"))!important;
+  background-size:cover,cover!important;background-position:center,center!important;
+  background-repeat:no-repeat,no-repeat!important;
   height:auto!important}
 html[data-comic] body .cmi-style-body{display:flex!important;flex-direction:column!important;gap:10px!important}
 /* 节点抽屉里的「卡片外观」 */
@@ -502,7 +504,7 @@ html[data-comic] body .stat-pill,html[data-comic] body .badge,html[data-comic] b
   box-shadow:2px 2px 0 var(--cmi-shadow)!important;font-weight:700!important;
 }
 html[data-comic] body .node-grid>div,html[data-comic] body .node-card,html[data-comic] body .emby-card{
-  background-color:var(--cmi-emby-bg,var(--cmi-card))!important;border:2px solid var(--cmi-line)!important;
+  background-color:var(--cmi-emby-bg,#2a2730)!important;border:2px solid var(--cmi-line)!important;
   border-radius:5px!important;box-shadow:3px 3px 0 var(--cmi-shadow)!important;
 }
 html[data-comic] body .node-grid>div:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--cmi-shadow)!important}
@@ -566,7 +568,7 @@ html[data-comic] body .emby-card .node-detail *{
 html[data-comic] body .emby-card .badge{box-shadow:none}
 html[data-comic] body .emby-card .card-title-group *{-webkit-text-stroke:0 transparent}
 html[data-comic] body .emby-card .card-header h2,
-html[data-comic] body .emby-card .card-header h3{text-shadow:0 2px 0 rgba(20,17,15,.28),0 1px 0 #fff}
+html[data-comic] body .emby-card .card-header h3{text-shadow:0 1px 3px rgba(0,0,0,.6)}
 
 /* 只有「自己贴了深色底/底图」的卡片才把文字刷白（JS 打 data-cmi-ink="light"）。
    原来无条件 #fff!important，卡片默认是 --cmi-emby-bg:#fff 纸白底 → 白底白字，
@@ -584,6 +586,9 @@ html[data-comic] body .emby-card[data-cmi-ink="light"] strong,
 html[data-comic] body .emby-card[data-cmi-ink="light"] small,
 html[data-comic] body .emby-card[data-cmi-ink="light"] span{color:#fff!important}
 html[data-comic] body .emby-card[data-cmi-ink="light"] .badge{background:#14110f!important;color:#fffdf5!important;border:2px solid #14110f!important}
+/* 深色底图上，上游给 node-detail / watch-meter 的浅色半透明底会发白，压成墨色 */
+html[data-comic] body .emby-card[data-cmi-ink="light"] .node-detail,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .watch-meter{background:rgba(12,10,9,.34)!important;border-color:rgba(255,255,255,.22)!important}
 /* 默认纸底卡片：文字跟主题走，保证和底色有对比 */
 html[data-comic] body .emby-card .card-title-group,
 html[data-comic] body .emby-card .card-title,
@@ -871,6 +876,8 @@ const __COMIC_JS = `
           st.removeProperty('background-size');
           st.removeProperty('background-position');
           card.removeAttribute('data-cmi-ink');
+          /* 没有自定义 = 用默认固定背景图，配白字 */
+          card.setAttribute('data-cmi-ink', 'light');
         }
       });
     }catch(e){}
