@@ -6,7 +6,7 @@ name: 上游更新检测
 
 on:
   schedule:
-    - cron: '17 */6 * * *'   # 每 6 小时一次（UTC）
+    - cron: '17 */12 * * *'   # 每 12 小时一次（UTC）
   workflow_dispatch:
     inputs:
       deploy:
@@ -22,6 +22,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prune:
+    runs-on: ubuntu-latest
+    needs: sync
+    if: always()
+    permissions:
+      actions: write
+    steps:
+      - name: 只保留最新 3 次运行记录（更早的删除）
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const wf = 'upstream-sync.yml';
+            const all = [];
+            for (let page = 1; page <= 10; page++) {
+              const { data } = await github.rest.actions.listWorkflowRuns({ owner: context.repo.owner, repo: context.repo.repo, workflow_id: wf, per_page: 100, page });
+              all.push(...data.workflow_runs);
+              if (data.workflow_runs.length < 100) break;
+            }
+            console.log('当前运行数:', all.length);
+            let deleted = 0;
+            for (const r of all.slice(3)) {
+              try { await github.rest.actions.deleteWorkflowRun({ owner: context.repo.owner, repo: context.repo.repo, run_id: r.id }); deleted++; console.log('已删除 run', r.id, r.created_at); }
+              catch (e) { console.log('删除失败', r.id, e.message); }
+            }
+            console.log('共删除', deleted, '条');
+
   sync:
     runs-on: ubuntu-latest
     steps:
@@ -83,4 +109,5 @@ jobs:
           COMPAT_DATE: ${{ vars.COMPAT_DATE || '2026-11-01' }}
           REPORT_HOST: ${{ vars.REPORT_HOST || 'emby' }}
           CF_DOMAIN_BIND: ${{ vars.CF_DOMAIN_BIND || 'emby.qwwp.us.ci' }}
+          WORKER_FILE: dist/worker.obf.js
         run: node deploy.mjs --code
