@@ -436,7 +436,7 @@ html[data-comic] body .ds-dock-item::before,
 html[data-comic] body .ds-dock-item::after{display:none!important;content:none!important;background:none!important;box-shadow:none!important}
 /* Emby 节点卡：底色/背景图由设置页控制；卡片默认按内容完整撑开，不再被固定高度截断 */
 html[data-comic] body .emby-card{
-  background-color:var(--cmi-emby-bg,#fff)!important;
+  background-color:var(--cmi-emby-bg,var(--cmi-card))!important;
   background-image:linear-gradient(rgba(255,255,255,.72),rgba(255,255,255,.5)),var(--cmi-emby-img,url("https://img.ixxxi.cc.cd/file/dc/XqdeWRA8.webp"))!important;
   background-size:cover,cover!important;background-position:center,center!important;background-repeat:no-repeat,no-repeat!important;
   height:auto!important}
@@ -502,7 +502,7 @@ html[data-comic] body .stat-pill,html[data-comic] body .badge,html[data-comic] b
   box-shadow:2px 2px 0 var(--cmi-shadow)!important;font-weight:700!important;
 }
 html[data-comic] body .node-grid>div,html[data-comic] body .node-card,html[data-comic] body .emby-card{
-  background-color:var(--cmi-emby-bg,#fff)!important;border:2px solid var(--cmi-line)!important;
+  background-color:var(--cmi-emby-bg,var(--cmi-card))!important;border:2px solid var(--cmi-line)!important;
   border-radius:5px!important;box-shadow:3px 3px 0 var(--cmi-shadow)!important;
 }
 html[data-comic] body .node-grid>div:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--cmi-shadow)!important}
@@ -581,6 +581,19 @@ html[data-comic] body .emby-card strong,
 html[data-comic] body .emby-card small,
 html[data-comic] body .emby-card span{color:var(--cmi-text)!important}
 html[data-comic] body .emby-card .badge{background:#14110f!important;color:#fffdf5!important;border:2px solid #14110f!important}
+/* 卡片被设成深色底/背景图时，文字统一转浅色，避免深底深字看不见 */
+html[data-comic] body .emby-card[data-cmi-ink="light"] .card-title-group,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .card-title-group *,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .node-summary,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .node-summary *,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .watch-meter,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .watch-meter *,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .node-detail,
+html[data-comic] body .emby-card[data-cmi-ink="light"] .node-detail *,
+html[data-comic] body .emby-card[data-cmi-ink="light"] strong,
+html[data-comic] body .emby-card[data-cmi-ink="light"] small,
+html[data-comic] body .emby-card[data-cmi-ink="light"] span{color:#fffdf5!important;text-shadow:0 1px 2px rgba(0,0,0,.45)!important}
+html[data-comic] body .emby-card[data-cmi-ink="light"] .badge{color:#fffdf5!important}
 `;
 
 const __COMIC_JS = `
@@ -822,6 +835,16 @@ const __COMIC_JS = `
     if (!raw) return null;
     try{ var o = JSON.parse(raw); return (o && (o.c || o.i)) ? o : null; }catch(e){ return null; }
   }
+  /* 判断一个 #rrggbb / #rgb 颜色是否偏深（亮度 < 150 视为深色底） */
+  function isDarkBg(hex){
+    try{
+      var h = String(hex || '').trim().replace(/^#/, '');
+      if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+      if (h.length !== 6) return false;
+      var r = parseInt(h.slice(0,2),16), g = parseInt(h.slice(2,4),16), b = parseInt(h.slice(4,6),16);
+      return (0.299*r + 0.587*g + 0.114*b) < 150;
+    }catch(e){ return false; }
+  }
   function paintCards(){
     try{
       document.querySelectorAll('.emby-card').forEach(function(card){
@@ -833,11 +856,15 @@ const __COMIC_JS = `
           st.setProperty('background-image', o.i ? 'linear-gradient(rgba(12,10,9,.30),rgba(12,10,9,.14)), url("' + String(o.i).replace(/"/g, '%22') + '")' : 'none', 'important');
           st.setProperty('background-size', 'cover', 'important');
           st.setProperty('background-position', 'center', 'important');
+          /* 底色/背景图深浅决定卡片文字用浅色还是深色，避免白底白字 */
+          var dark = o.i ? true : isDarkBg(o.c || '');
+          if (dark) card.setAttribute('data-cmi-ink', 'light'); else card.removeAttribute('data-cmi-ink');
         }else{
           st.removeProperty('background-color');
           st.removeProperty('background-image');
           st.removeProperty('background-size');
           st.removeProperty('background-position');
+          card.removeAttribute('data-cmi-ink');
         }
       });
     }catch(e){}
