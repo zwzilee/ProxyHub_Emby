@@ -6,7 +6,7 @@ name: 上游更新检测
 
 on:
   schedule:
-    - cron: '17 */12 * * *'   # 每 12 小时一次（UTC）
+    - cron: '0 13 * * *'   # 每天 13:00 UTC = 北京 21:00
   workflow_dispatch:
     inputs:
       deploy:
@@ -97,7 +97,7 @@ jobs:
           git push
 
       - name: 部署到 Cloudflare（可选）
-        if: steps.upd.outputs.updated == 'true' && (github.event.inputs.deploy == 'true' || vars.AUTO_DEPLOY == 'true')
+        if: steps.upd.outputs.updated == 'true' && github.event.inputs.deploy != 'false'
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
