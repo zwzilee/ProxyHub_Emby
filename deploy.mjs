@@ -151,8 +151,32 @@ async function ensureCron() {
   console.log('cron 已设置: 每小时检查一次（日报按配置的整点触发）');
 }
 
+// 部署前校验 token 有效，失效就中止（避免用旧/失效 token 覆盖线上绑定）
+async function preflightToken() {
+  if (process.env.SKIP_TOKEN_CHECK === '1') return;
+  const r = await fetch(`${API}/user/tokens/verify`, {
+    headers: { Authorization: 'Bearer ' + TOKEN },
+  });
+  const j = await r.json().catch(() => ({}));
+  // /user/tokens/verify 只对 User-scoped token 有效；Account-scoped token 会返回 401，
+  // 此时退回用 /accounts 接口本身探活（能读到自己即可）
+  if (j && j.success === true && j.result && j.result.status === 'active') {
+    console.log('token 校验: active ✔');
+    return;
+  }
+  const probe = await fetch(`${API}/accounts/${ACCOUNT}`, {
+    headers: { Authorization: 'Bearer ' + TOKEN },
+  });
+  if (probe.ok) {
+    console.log('token 校验: 可读取账号（verify 接口不适用于此 token，已回退探活）✔');
+    return;
+  }
+  throw new Error('CF_API_TOKEN 校验失败（' + probe.status + '），已中止部署，未改动线上绑定');
+}
+
 const main = async () => {
   if (!TOKEN || !ACCOUNT || !ADMIN_TOKEN) throw new Error('需要 env: CF_API_TOKEN / CF_ACCOUNT_ID / ADMIN_TOKEN');
+  await preflightToken();
   const codeOnly = process.argv.includes('--code');
   const dbId = codeOnly ? (process.env.DB_ID || (await ensureDb())) : await ensureDb();
   await pushCode(dbId);
