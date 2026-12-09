@@ -48,22 +48,68 @@ async function ensureDb() {
   return created.uuid;
 }
 
+// 读取线上现有绑定（保留用户手动加的绑定/值）
+async function fetchLiveBindings() {
+  try {
+    const r = await fetch(`${API}/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}/settings`, {
+      headers: { Authorization: 'Bearer ' + TOKEN },
+    });
+    const j = await r.json();
+    if (!r.ok || j.success === false) return [];
+    // /settings 返回 result.bindings = 线上当前全部绑定
+    return (j.result && j.result.bindings) || [];
+  } catch (e) {
+    console.warn('读取线上绑定失败，将仅提交默认绑定:', e.message);
+    return [];
+  }
+}
+
 async function pushCode(dbId) {
   const file = WORKER_FILE;
   const code = fs.readFileSync(new URL(file, import.meta.url));
+
+  // 默认绑定（来自 env / secrets）
+  const defaults = [
+    { type: 'd1', name: 'DB', id: dbId },
+    { type: 'plain_text', name: 'ADMIN_TOKEN', text: ADMIN_TOKEN },
+    { type: 'plain_text', name: 'CF_ACCOUNT_ID', text: ACCOUNT },
+    { type: 'plain_text', name: 'CF_WORKER_NAME', text: SCRIPT },
+    { type: 'plain_text', name: 'CF_API_TOKEN', text: CF_TOKEN_BIND },
+    { type: 'plain_text', name: 'CF_ZONE_ID', text: CF_ZONE_BIND },
+    { type: 'plain_text', name: 'CF_DOMAIN', text: CF_DOMAIN_BIND },
+    { type: 'plain_text', name: 'REPORT_HOST', text: REPORT_HOST },
+  ];
+  const defMap = new Map(defaults.map((b) => [b.name, b]));
+
+  // 与线上合并：线上有、但 defaults 里没有的绑定 → 原样保留（用户手动加的）
+  // 线上有、defaults 也有的 → 用 defaults（secrets）覆盖；但若 secrets 值为空，则保留线上值
+  const live = await fetchLiveBindings();
+  const merged = [];
+  const seen = new Set();
+  for (const b of live) {
+    if (defMap.has(b.name)) {
+      const d = defMap.get(b.name);
+      const empty = d.type === 'plain_text' && (d.text === undefined || d.text === '');
+      merged.push(empty ? b : d);
+    } else {
+      merged.push(b); // 用户手动加的绑定，保留
+    }
+    seen.add(b.name);
+  }
+  // defaults 里线上还没有的，补上
+  for (const d of defaults) {
+    if (!seen.has(d.name) && !(d.type === 'plain_text' && (d.text === undefined || d.text === ''))) {
+      merged.push(d);
+    }
+  }
+  if (live.length) {
+    console.log('线上绑定', live.length, '个，合并后', merged.length, '个（保留用户自定义绑定）');
+  }
+
   const metadata = {
     main_module: 'worker.js',
     compatibility_date: COMPAT,
-    bindings: [
-      { type: 'd1', name: 'DB', id: dbId },
-      { type: 'plain_text', name: 'ADMIN_TOKEN', text: ADMIN_TOKEN },
-      { type: 'plain_text', name: 'CF_ACCOUNT_ID', text: ACCOUNT },
-      { type: 'plain_text', name: 'CF_WORKER_NAME', text: SCRIPT },
-      { type: 'plain_text', name: 'CF_API_TOKEN', text: CF_TOKEN_BIND },
-      { type: 'plain_text', name: 'CF_ZONE_ID', text: CF_ZONE_BIND },
-      { type: 'plain_text', name: 'CF_DOMAIN', text: CF_DOMAIN_BIND },
-      { type: 'plain_text', name: 'REPORT_HOST', text: REPORT_HOST },
-    ],
+    bindings: merged,
   };
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }), 'metadata.json');
