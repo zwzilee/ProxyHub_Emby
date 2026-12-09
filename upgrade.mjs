@@ -1,4 +1,4 @@
-﻿// 上游升级流水线：拉新版混淆主体 → 体检锚点 → 重新拼补丁 → 可选部署
+// 上游升级流水线：拉新版混淆主体 → 体检锚点 → 重新拼补丁 → 可选部署
 // 用法：
 //   node proxyhub/upgrade.mjs            只检查（上游版本 / 与你线上是否一致）
 //   node proxyhub/upgrade.mjs --apply    拉新版 + 体检 + 重拼 worker.obf.js（旧版留 .prev.js）
@@ -37,9 +37,10 @@ const get = async (url, tries = 4) => {
 
 // 补丁能生效的前提：这些锚点必须还在新版里
 const ANCHORS = [
-  { re: /async function buildDailyReport\s*\(/, why: 'buildDailyReport 顶层函数声明（补丁靠重赋值接管）' },
-  { re: /function playerNameFromUA\s*\(/, why: 'playerNameFromUA（补丁复用它解析 UA）' },
-  { re: /export default\s*\{/, why: 'export default 入口对象' },
+  { re: /async function buildDailyReport\s*\(/, why: 'buildDailyReport 顶层函数声明（日报补丁靠重赋值接管）' },
+  { re: /function playerNameFromUA\s*\(/, why: 'playerNameFromUA（日报补丁复用它解析 UA）' },
+  { re: /function htmlResponse\s*\(/, why: 'htmlResponse 顶层函数声明（界面补丁靠重赋值接管）' },
+  { re: /export default\s*\{/, why: 'export default 入口对象（geo 包装依赖）' },
 ];
 const FATAL = [
   { re: /\b(?:const|let)\s+buildDailyReport\s*=/, why: 'buildDailyReport 变成了 const/let，重赋值会抛错，补丁策略失效' },
@@ -99,9 +100,18 @@ const main = async () => {
   fs.writeFileSync(path.join(APIDIR, `worker.plain-${newVersion}-${stamp}.js`), plain);
   if (curObf) fs.writeFileSync(OBF_OUT.replace(/\.js$/, '.prev.js'), curObf);
 
-  const out = newObf + '\n\n/* ==== ProxyHub 日报补丁（本地追加，混淆主体未改动）==== */\n' + patch;
+  // 与 build-obf.mjs 完全同一条组装线：主体 + 日报 + 界面 + 地理围栏，保证补丁不被覆盖
+  const ui = fs.readFileSync(path.join(HERE, 'ui-patch.js'), 'utf8');
+  const geo = fs.readFileSync(path.join(HERE, 'geo-patch.js'), 'utf8');
+  const obf = newObf.replace(/export\s+default\s*\{/, 'const __phUpstream={');
+  if (obf === newObf) throw new Error('新版主体 export default 不是 {async fetch} 形态，geo 包装无法安全替换');
+  const out = obf
+    + '\n\n/* ==== ProxyHub 日报补丁（本地追加，混淆主体未改动）==== */\n' + patch
+    + '\n\n/* ==== 界面补丁：登录页 + 漫画面板 + 地图格子（本地追加，混淆主体未改动）==== */\n' + ui
+    + '\n\n/* ==== 地理围栏补丁：emby.qwwp.us.ci 仅允许 CN/TW/HK/JP/SG/US ==== */\n' + geo;
   fs.writeFileSync(OBF_OUT, out);
   console.log('\n已重拼:', OBF_OUT, '合计', (Buffer.byteLength(out) / 1048576).toFixed(2), 'MiB');
+  console.log('本地补丁：report-patch + ui-patch + geo-patch 三层已叠加');
   console.log('旧版备份:', OBF_OUT.replace(/\.js$/, '.prev.js'), '| 上游原文归档:', APIDIR);
 
   // 生成可本地跑的测试副本，并立刻渲染一遍
