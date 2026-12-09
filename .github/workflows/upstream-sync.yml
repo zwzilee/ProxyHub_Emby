@@ -1,0 +1,86 @@
+name: 上游更新检测
+
+# 定时看上游 MakkaPakka518/ProxyHub_Emby 有没有新版；
+# 有新版：自动重拼（主体 + 日报补丁 + 界面补丁 + 地理围栏补丁，本地改动全保留）→ 体检 → 提交 → 可选部署。
+# 锚点失配时 workflow 失败、不提交、不部署，等人工看 report-patch.js / ui-patch.js。
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'   # 每 6 小时一次（UTC）
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: '重拼后是否直接部署到 Cloudflare（需要 CF_* secrets）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出本仓库
+        uses: actions/checkout@v4
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 检测上游并重拼（有新版才动产物）
+        id: upd
+        env:
+          UPSTREAM_REPO: ${{ vars.UPSTREAM_REPO || 'MakkaPakka518/ProxyHub_Emby' }}
+          UPSTREAM_BRANCH: ${{ vars.UPSTREAM_BRANCH || 'main' }}
+        run: node ci-update.mjs
+
+      - name: 校验产物（混淆体 + 三层补丁还在）
+        if: steps.upd.outputs.updated == 'true'
+        run: |
+          node -e '
+            const fs=require("fs");
+            const s=fs.readFileSync("dist/worker.obf.js","utf8");
+            const tok=(s.match(/_0x[0-9a-f]{4,}/g)||[]).length;
+            const checks={
+              "混淆令牌>500": tok>500,
+              "日报补丁": s.includes("buildDailyReport = async function"),
+              "界面补丁": s.includes("界面补丁"),
+              "地理围栏补丁": s.includes("地理围栏补丁"),
+              "top5接口": s.includes("/api/top5-plays")
+            };
+            let bad=0;
+            for (const [k,v] of Object.entries(checks)){ console.log((v?"✓":"✗"),k); if(!v) bad++; }
+            if (bad) { console.error("产物校验失败"); process.exit(1); }
+            console.log("令牌数:", tok, "体积:", s.length);
+          '
+
+      - name: 提交新产物
+        if: steps.upd.outputs.updated == 'true'
+        run: |
+          git config user.name  'proxyhub-bot'
+          git config user.email 'proxyhub-bot@users.noreply.github.com'
+          git add dist/worker.obf.js
+          if git diff --cached --quiet; then echo "产物无变化，跳过提交"; exit 0; fi
+          git commit -m "chore(upstream): 同步上游 ${{ steps.upd.outputs.version }}（三层补丁已重贴）"
+          git push
+
+      - name: 部署到 Cloudflare（可选）
+        if: steps.upd.outputs.updated == 'true' && (github.event.inputs.deploy == 'true' || vars.AUTO_DEPLOY == 'true')
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          CF_TOKEN_BIND: ${{ secrets.CF_TOKEN_BIND }}
+          CF_ZONE_BIND: ${{ secrets.CF_ZONE_BIND }}
+          SCRIPT_NAME: ${{ vars.SCRIPT_NAME || 'emby' }}
+          DB_NAME: ${{ vars.DB_NAME || 'emby_proxy_db' }}
+          COMPAT_DATE: ${{ vars.COMPAT_DATE || '2026-11-01' }}
+          REPORT_HOST: ${{ vars.REPORT_HOST || 'emby' }}
+          CF_DOMAIN_BIND: ${{ vars.CF_DOMAIN_BIND || 'emby.qwwp.us.ci' }}
+        run: node deploy.mjs --code

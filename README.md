@@ -1,6 +1,6 @@
 # ProxyHub_Emby 部署与日报说明（混淆版）
 
-更新时间：2026-12-08 · 部署的是**混淆版**（官方根目录 `worker.js` 原样，仅在末尾追加 `report-patch.js` + `ui-patch.js` 两段明文补丁）
+更新时间：2026-12-09 · 部署的是**混淆版**（官方根目录 `worker.js` 原样，仅在末尾追加 `report-patch.js` + `ui-patch.js` + `geo-patch.js` 三段明文补丁）
 
 ## 一、线上现状
 
@@ -16,7 +16,7 @@
 | 绑定 `CF_DOMAIN` | 「测速与 DNS」页要用的记录名，默认 `emby.qwwp.us.ci`（Worker 路由 + 普通 CNAME，**橙云要关**（灰云）：关了才不改写内容，测速下发优选 IP 才有意义；自定义域那条 AAAA 是只读的，别用）；想换改成 `deploy.mjs` 里的 `CF_DOMAIN_BIND`（或环境变量）后重推 |
 | Cron | `0 * * * *` |
 | 兼容日期 | 2026-11-01 |
-| 版本 | 4.1.4（混淆版内容与 `明文/worker.js` 同一份代码） |
+| 版本 | 4.1.7（混淆版内容与 `明文/worker.js` 同一份代码） |
 
 > 本机对 `*.qwwp.cc.cd` 有链路 RST，日常用 `emby.qwwp.us.ci`。
 
@@ -91,11 +91,14 @@ buildDailyReport = async function (env) { /* 新日报全文 */ };
 
 | 文件 | 用途 |
 |---|---|
-| `worker.obf.js` | **部署用**：混淆主体 + 日报补丁 + UI 补丁（1.62 MiB） |
+| `worker.obf.js` | **部署用**：混淆主体 + 日报补丁 + 界面补丁 + 地理围栏补丁（约 1.68 MiB） |
 | `report-patch.js` | 日报补丁源码，想改日报就改这个然后重新 build |
 | `ui-patch.js` | 界面补丁：登录页覆盖层 + 面板四格漫画风 + 媒体库默认展开（只动样式与轻量 DOM，不动接口） |
+| `geo-patch.js` | 地理围栏补丁：`emby.qwwp.us.ci` 仅放行 CN/TW/HK/JP/SG/US；同时承载入口级 `/api/top5-plays`（第 9 格节点排行数据源） |
+| `ci-update.mjs` | CI 专用：检测上游 → 有新版才重拼（三层补丁全保留）→ 校验混淆体，供 GitHub Actions 调用 |
+| `.github/workflows/upstream-sync.yml` | 定时（每 6 小时）自动检测上游、重拼、提交，可选自动部署 |
 | `build-obf.mjs` | `node proxyhub/build-obf.mjs` 重新拼 `worker.obf.js`；加 `--test` 另生成 `_ph/obf-test.mjs` 供本地渲染 |
-| `worker.js` | 明文 4.1.4（备用路线，`WORKER_FILE=worker.js` 可推它） |
+| `worker.js` | 明文 4.1.7（备用路线，`WORKER_FILE=worker.js` 可推它） |
 | `deploy.mjs` | 建库 / 推代码 / 绑域名 / 设 Cron |
 | `test-report.mjs` | 明文路线下的日报渲染自测 |
 | `smoke.mjs` / `d1-check.mjs` / `verify.mjs` | 线上接口自检、真实 D1 SQL 自测、可达性检查 |
@@ -146,32 +149,41 @@ node proxyhub/deploy.mjs --code
 
 ## 八、上游更新怎么升（保住你自己的修改）
 
-核心一句：**你的修改只存在于 `report-patch.js`，永远不去改混淆主体。** 所以升级 = 换主体 → 重贴补丁，冲突面积接近零。
+核心一句：**你的修改全部在独立补丁文件里（`report-patch.js` / `ui-patch.js` / `geo-patch.js`），永远不去改混淆主体。** 所以升级 = 换主体 → 重贴三层补丁，冲突面积接近零。
 
-专用命令（就是为这件事写的）：
+- 指定上游（默认）：`MakkaPakka518/ProxyHub_Emby`，分支 `main`。取它的根目录 `worker.js`（混淆主体）与 `明文/worker.js`（读版本号）。可用 `UPSTREAM_REPO` / `UPSTREAM_BRANCH` 覆盖。
+- 组装线（`build-obf.mjs` 与 `ci-update.mjs` 完全一致）：主体 → report-patch → ui-patch → geo-patch，四段拼接，主体一个字节不动。
+
+### 方式一：手动
 
 ```powershell
-node proxyhub/upgrade.mjs               # 只看：上游是什么版本、跟你线上是否一致、锚点还在不在
-node proxyhub/upgrade.mjs --apply       # 升级：拉新版 + 体检 + 归档旧版 + 重拼 + 本地渲染一遍
-node proxyhub/upgrade.mjs --deploy      # 升级并直接推送线上
-node proxyhub/upgrade.mjs --rollback    # 回滚到上一次升级前的成品（用 worker.obf.prev.js）
+node upgrade.mjs            # 只看：上游版本、是否已一致、锚点还在不在
+node upgrade.mjs --apply    # 升级：拉新版 + 体检 + 归档旧版 + 重拼（三层补丁全保留）
+node upgrade.mjs --deploy   # 升级并直接推 CF
+node upgrade.mjs --rollback # 回滚到上一次升级前（用 worker.obf.prev.js）
 ```
 
-它每次会做这些事：
+### 方式二：GitHub Actions 自动（推荐）
+
+`.github/workflows/upstream-sync.yml`：每 6 小时（及手动触发）跑一次。
 
 | 步骤 | 说明 |
 |---|---|
-| 拉上游 | 取 `worker.js`（混淆主体）与 `明文/worker.js`（读版本号），带 4 次重试 |
-| 体检锚点 | 必须有 `async function buildDailyReport(`、`function playerNameFromUA(`、`export default{`；若出现 `const/let buildDailyReport =` 或已导出同名，直接判致命、退出码 2 |
-| 归档 | 旧成品存 `proxyhub/worker.obf.prev.js`；上游原文按版本+时间戳存 `proxyhub/upstream/` |
-| 重拼 | 主体 + 补丁 → `proxyhub/worker.obf.js` |
-| 自检 | 自动 `build-obf.mjs --test` + 渲染一遍日报（本地 SQLite + 真实 CF 流量） |
-| 部署 | 仅在 `--deploy` 时推送；失败会打印 CF 的 errors |
+| 拉上游 | `ci-update.mjs` 取上游 `worker.js` + `明文/worker.js` |
+| 判版本 | **版本号相同即视为无需升级**（不比对字节：上游 worker.js 与本地主体换行/常量字节不同，字节比对会误判） |
+| 体检锚点 | `buildDailyReport` / `playerNameFromUA` / `htmlResponse` / `export default{`；缺失或 `const/let buildDailyReport=` 直接失败、退出码 2，**不提交不部署** |
+| 重拼 | 有新版才写 `dist/worker.obf.js`（旧版 `.prev.js`），三层补丁一起贴 |
+| 产物校验 | 混淆令牌 > 500 且日报/界面/地理围栏/top5 接口都在，否则失败 |
+| 提交 | `git commit` 只提 `dist/worker.obf.js`，commit 里写明上游版本 |
+| 部署 | 仅当 `workflow_dispatch` 勾了 deploy 或仓库变量 `AUTO_DEPLOY=true`，且配了 `CF_*` secrets 才推 |
+
+需在仓库 Settings 配的 secrets（仅自动部署才用到）：`CF_API_TOKEN`、`CF_ACCOUNT_ID`、`ADMIN_TOKEN`、`CF_TOKEN_BIND`、`CF_ZONE_BIND`；变量（可选）：`SCRIPT_NAME`(默认 emby)、`DB_NAME`、`COMPAT_DATE`、`REPORT_HOST`、`CF_DOMAIN_BIND`、`AUTO_DEPLOY`。
 
 **不会被覆盖的东西**（升级前后都安全）：
 
 - `report-patch.js`：你的日报逻辑，独立文件。
-- `ui-patch.js`：你的界面补丁（登录页 + 漫画风），独立文件。
+- `ui-patch.js`：你的界面补丁（登录页 + 漫画风 + 节点卡深色判定 + 第 9 格节点排行渲染），独立文件。
+- `geo-patch.js`：地理围栏 + 入口级 `/api/top5-plays`，独立文件。
 - D1 里的数据：`routes`、`request_stats`、`visitor_logs`、`app_config`（面板里填的 TG Bot / ChatID / 整点 / 启用开关都在 `app_config`）。重推脚本不碰数据库。
 - 环境变量绑定：`deploy.mjs` 每次都从 env 重新注入 7 个绑定（含 `CF_API_TOKEN`、`CF_ZONE_ID`、`REPORT_HOST`），不会因为重推消失。
 - 自定义域与 Cron：`deploy.mjs` 幂等补齐，已存在就跳过。
@@ -258,7 +270,7 @@ node proxyhub/upgrade.mjs --rollback    # 回滚到上一次升级前的成品�
 2. 打开后填面板地址 `https://emby.qwwp.us.ci`，密钥是 `ADMIN_TOKEN`。
 3. 默认地址是空的（不预置任何面板地址）。
 
-**注意**：这个 App 会调 `/api/login`、`/api/routes`、`/api/config`、`/api/watch/status`、`/api/keepalive/{status,run,notices,streamtest}`、`/api/test-notify`。当前面板 4.1.4（明文/混淆两份都 grep 过）**没有 keepalive 那组接口**，所以登录和节点列表能用，保号提醒那部分会 404。要用全功能，需要给 Worker 补一个兼容层。
+**注意**：这个 App 会调 `/api/login`、`/api/routes`、`/api/config`、`/api/watch/status`、`/api/keepalive/{status,run,notices,streamtest}`、`/api/test-notify`。当前面板 4.1.7（明文/混淆两份都 grep 过）**没有 keepalive 那组接口**，所以登录和节点列表能用，保号提醒那部分会 404。要用全功能，需要给 Worker 补一个兼容层。
 
 ---
 
