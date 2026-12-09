@@ -1471,7 +1471,8 @@ const __COMIC_JS = `
     ['#trendChart',           'cmiTrendCard',  'panel'],
     ['#locationChart',        'cmiPieCard',    'panel'],
     ['#heatmapContainer',     'cmiHeatCard',   'self' ],
-    ['#top5-simple-container','cmiTop5Card',   'self' ],
+    /* 第 9 格节点排行不再搬上游 #top5-simple-container（首页无此容器、数据靠抓回弹窗 DOM，
+       搬过来必空），改由 renderTop5() 自渲染，见下方函数 */
     ['#player-stats-container','cmiPlayerCard','self' ]
   ];
   function dataCards(){
@@ -1525,6 +1526,8 @@ const __COMIC_JS = `
       for (var k=0;k<__SLOTS.length;k++){
         if (move(__SLOTS[k][0], __SLOTS[k][1] + 'Body', __SLOTS[k][2])) made = true;
       }
+      /* 第 9 格节点排行：不搬上游容器，自渲染 */
+      try { renderTop5(); } catch(e){}
 
       /* 剩下散在弹窗里的标题与表格：热力图标题跟热力图走，其余（日志标题 + 表格）进第 13 格 */
       var rest = [].slice.call(box.children);
@@ -1576,6 +1579,52 @@ const __COMIC_JS = `
     try { window.openDashboard && window.openDashboard(); } catch(e){}
     try { window.closeDashboard && window.closeDashboard(); } catch(e){}
     [300, 900, 1800, 3200, 5200].forEach(function(ms){ setTimeout(dataCards, ms); });
+  }
+
+  /* ---------- 第 9 格「节点排行」自渲染 ----------
+     上游 #top5-simple-container 只在「数据统计」弹窗里动态建，内容是：抓页面 .route-item 卡片的
+     今日流量（parseTrafficToBytes 排序 TOP5）。首页这两个东西都没有 → 一直显示「主页暂无节点卡片」。
+     这里改走服务端 /api/top5-plays（按 play_hits 聚合今日播放量），不依赖上游那张卡。 */
+  function renderTop5(){
+    try{
+      var body = document.getElementById('cmiTop5CardBody');
+      if (!body) return;
+      if (renderTop5.busy) return;
+      renderTop5.busy = true;
+      var finish = function(html){ body.innerHTML = html; renderTop5.busy = false; };
+      var paint = function(d, range){
+        var items = (d && d.top || []).filter(function(x){ return x && Number(x.plays) > 0; })
+                     .sort(function(a,b){ return b.plays - a.plays; }).slice(0, 5);
+        if (!items.length) {
+          if (range === 'today') { return loadRange('7d'); }
+          finish('<p style="margin:6px 0 0;font-size:13px;color:var(--cmi-sub)">暂无节点播放记录</p>'); return;
+        }
+        var max = items[0].plays || 1;
+        var tip = range === '7d' ? '近 7 天累计' : '今日';
+        var html = '<div style="display:flex;flex-direction:column;gap:9px;margin-top:4px">'
+          + '<div style="font-size:11px;color:var(--cmi-sub);font-weight:600;margin-bottom:-2px">' + tip + '播放次数</div>';
+        items.forEach(function(x, i){
+          var pct = Math.max(6, Math.round((Number(x.plays) / max) * 100));
+          var rankColor = i === 0 ? '#ff3b30' : (i === 1 ? '#ff9500' : (i === 2 ? '#ffcc00' : 'var(--cmi-sub)'));
+          var name = x.remark || x.prefix || '未命名';
+          html += '<div>'
+            + '<div style="display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;font-weight:700;color:var(--cmi-ink);margin-bottom:3px">'
+            + '<span><b style="color:' + rankColor + '">#' + (i + 1) + '</b> ' + name + ' <span style="color:var(--cmi-sub);font-weight:600">/' + (x.prefix || '') + '</span></span>'
+            + '<span style="color:var(--cmi-sub);font-weight:600">' + x.plays + ' 次</span></div>'
+            + '<div style="height:8px;border:1.5px solid var(--cmi-line);border-radius:4px;background:var(--cmi-soft);overflow:hidden">'
+            + '<div style="height:100%;width:' + pct + '%;background:var(--cmi-accent,#7c5cff)"></div></div>'
+            + '</div>';
+        });
+        finish(html + '</div>');
+      };
+      var loadRange = function(range){
+        fetch('/api/top5-plays?range=' + range).then(function(r){ return r.json(); }).then(function(d){
+          if (!d || !d.success) { finish('<p style="margin:6px 0 0;font-size:13px;color:var(--cmi-sub)">' + ((d && d.error) || '数据加载失败') + '</p>'); return; }
+          paint(d, range);
+        }).catch(function(){ finish('<p style="margin:6px 0 0;font-size:13px;color:var(--cmi-sub)">数据加载失败</p>'); });
+      };
+      loadRange('today');
+    }catch(e){ renderTop5.busy = false; }
   }
 
 
@@ -1653,7 +1702,7 @@ const __COMIC_JS = `
   function layout(){
     if (layout.running) return;
     layout.running = true; layout.selfWrite = true;
-    try { avatar(); syncTheme(); hideDashBtn(); geoCard(); mergeAccount(); tgCard(); embyStyle(); bootDash(); dataCards(); number(); tips(); stats(); }
+    try { avatar(); syncTheme(); hideDashBtn(); geoCard(); mergeAccount(); tgCard(); embyStyle(); bootDash(); dataCards(); renderTop5(); number(); tips(); stats(); }
     catch (e) {}
     finally { layout.running = false; setTimeout(function(){ layout.selfWrite = false; }, 80); }
   }
@@ -1736,8 +1785,30 @@ const __inject = (html, css, js, id) => {
 };
 
 const __origHtmlResponse = htmlResponse;
-htmlResponse = function (request, base, tag, lg) {
+htmlResponse = async function (request, base, tag, lg) {
   try {
+    if (request && request.url) {
+      const __u = new URL(request.url);
+      /* 服务端接口：首页第 9 格「节点排行」用的今日播放 TOP5（按 play_hits 聚合，含备注） */
+      if (__u.pathname === '/api/top5-plays') {
+        if (!base || !base.DB) return Response.json({ success: false, error: '未绑定 D1' });
+        var __range = __u.searchParams.get('range') || 'today';
+        var __where = __range === '7d'
+          ? "p.day >= date('now','-6 days') AND p.day <= date('now','+8 hours')"
+          : "p.day = date('now','+8 hours')";
+        try {
+          const rows = await base.DB.prepare(
+            "SELECT r.prefix AS prefix, r.remark AS remark, IFNULL(SUM(p.cnt),0) AS plays " +
+            "FROM routes r LEFT JOIN play_hits p ON r.prefix=p.prefix AND " + __where + " " +
+            "GROUP BY r.prefix ORDER BY plays DESC LIMIT 5"
+          ).all();
+          const list = ((rows && rows.results) || []).filter(r => Number(r.plays) > 0);
+          return Response.json({ success: true, range: __range, top: list });
+        } catch (e) {
+          return Response.json({ success: false, error: String(e && e.message || e) });
+        }
+      }
+    }
     if (typeof base === 'string') {
       if (tag === 'panel' && base.indexOf('data-comic') < 0) {
         base = __inject(base.replace('<html', '<html data-comic="1"'), __COMIC_CSS, __COMIC_JS, 'comic');
@@ -1781,6 +1852,30 @@ function __geoBlockPage(cc) {
 
 export default Object.assign({}, __phUpstream, {
   fetch: async function (request, env, ctx) {
+    /* /api/top5-plays：首页第 9 格「节点排行」数据源。
+       放入口最前，避免被上游鉴权/静态路由抢先处理（前端才会看到「数据加载失败」）。 */
+    try {
+      const u = new URL(request.url);
+      if (u.pathname === '/api/top5-plays') {
+        const DB = env && (env.DB || env.D1);
+        if (!DB) return Response.json({ success: false, error: '未绑定 D1' });
+        const range = u.searchParams.get('range') === '7d' ? '7d' : 'today';
+        const where = range === '7d'
+          ? "p.day >= date('now','-6 days') AND p.day <= date('now','+8 hours')"
+          : "p.day = date('now','+8 hours')";
+        try {
+          const rows = await DB.prepare(
+            "SELECT r.prefix AS prefix, r.remark AS remark, IFNULL(SUM(p.cnt),0) AS plays " +
+            "FROM routes r LEFT JOIN play_hits p ON r.prefix=p.prefix AND " + where + " " +
+            "GROUP BY r.prefix ORDER BY plays DESC LIMIT 5"
+          ).all();
+          const list = ((rows && rows.results) || []).filter(r => Number(r.plays) > 0);
+          return Response.json({ success: true, range, top: list });
+        } catch (e) {
+          return Response.json({ success: false, error: String(e && e.message || e) });
+        }
+      }
+    } catch (e) { /* 落到上游处理 */ }
     try {
       const hdrHost = request.headers.get('host');
       let host = (hdrHost || new URL(request.url).host || '').toLowerCase();
