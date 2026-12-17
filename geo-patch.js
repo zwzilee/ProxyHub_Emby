@@ -26,6 +26,53 @@ function __geoBlockPage(cc) {
   });
 }
 
+/* ==== WebSocket 透传（v1）：主体末尾统一 `new Response(finalResponse.body, {status})`
+   会把上游的 101 升级响应重新包一次——Response 的 status 只接受 200~599，101 直接抛错，
+   外层 catch 再回 500 JSON。于是 Emby 的 /embywebsocket 永远握不上手：小幻影视、
+   SenPlayer 这类强依赖实时通道的客户端只能退化成短间隔轮询 + 反复重连，请求数暴涨。
+   这里在进主体之前把 Upgrade 请求接走：自己查 routes 拿到源站，原样 fetch 并直接返回
+   带 webSocket 的响应（不 clone、不读 body、不改写）。 */
+let __wsCache = { at: 0, rows: [] };
+async function __wsRoutes(env) {
+  const now = Date.now();
+  if (now - __wsCache.at < 30000 && __wsCache.rows.length) return __wsCache.rows;
+  const DB = env && (env.DB || env.D1);
+  if (!DB) return __wsCache.rows || [];
+  try {
+    const r = await DB.prepare('SELECT prefix, target FROM routes').all();
+    __wsCache = { at: now, rows: (r && r.results) || [] };
+  } catch (e) { /* 查不到就沿用旧缓存，握手请求还能落到主体那边兜底 */ }
+  return __wsCache.rows;
+}
+function __wsMatch(rows, pathname) {
+  let best = null;
+  for (let i = 0; i < rows.length; i++) {
+    const p = String(rows[i].prefix || '').replace(/^\/+|\/+$/g, '');
+    if (!p || !rows[i].target) continue;
+    const full = '/' + p;
+    if (pathname === full || pathname === full + '/' || pathname.indexOf(full + '/') === 0) {
+      if (!best || full.length > best.full.length) best = { full, row: rows[i] };
+    }
+  }
+  return best;
+}
+async function __wsProxy(request, env) {
+  const u = new URL(request.url);
+  const rows = await __wsRoutes(env);
+  const hit = __wsMatch(rows, u.pathname);
+  if (!hit) return null; // 认不出节点就交回主体，别把普通请求吞了
+  const base = String(hit.row.target).replace(/\/+$/, '');
+  const rest = u.pathname.slice(hit.full.length) || '/';
+  const target = base + rest + u.search;
+  try {
+    // 以原 request 作为 init：Upgrade / Connection / Sec-WebSocket-* 头会被原样带过去
+    const resp = await fetch(new Request(target, request));
+    return resp; // 直接返回，保留 resp.webSocket 与 101
+  } catch (e) {
+    return new Response('ws upstream error: ' + String((e && e.message) || e), { status: 502 });
+  }
+}
+
 export default Object.assign({}, __phUpstream, {
   fetch: async function (request, env, ctx) {
     /* /api/top5-plays：首页第 9 格「节点排行」数据源。
@@ -60,6 +107,13 @@ export default Object.assign({}, __phUpstream, {
         if (cc && __GEO_ALLOW.indexOf(cc) < 0) return __geoBlockPage(cc);
       }
     } catch (e) { /* 探测失败就放行，不能因为取不到 host 把正常访问挡了 */ }
+    /* WebSocket 升级：接走，别让主体用 new Response() 把 101 重新包一遍（必抛错→500） */
+    try {
+      if (String(request.headers.get('upgrade') || '').toLowerCase() === 'websocket') {
+        const ws = await __wsProxy(request, env);
+        if (ws) return ws;
+      }
+    } catch (e) { /* 出错就交回主体 */ }
     return __phUpstream.fetch(request, env, ctx);
   },
 });
