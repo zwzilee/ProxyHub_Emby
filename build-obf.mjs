@@ -31,7 +31,8 @@ if (!/function htmlResponse\s*\(/.test(obf)) throw new Error('混淆主体里没
 if (/const\s+htmlResponse\s*=|let\s+htmlResponse\s*=/.test(obf)) throw new Error('htmlResponse 不是可重赋值的函数声明，UI 补丁需换策略');
 if (!/async function buildDailyReport\s*\(/.test(obf)) throw new Error('混淆主体里没找到 async function buildDailyReport，日报补丁会失效');
 if (/export\s*\{\s*buildDailyReport/.test(obf)) throw new Error('已有同名导出，同名覆盖会冲突');
-if (!obf.trimEnd().endsWith('}')) throw new Error('混淆主体结尾不是 }，文件可能被截断');
+// 4.1.7 结尾 `}}`，4.1.16 结尾 `}};` —— 允许一个尾分号（追加补丁前不动字节）
+if (!/}\s*;?\s*$/.test(obf)) throw new Error('混淆主体结尾既不是 } 也不是 }; ，文件可能被截断');
 
 const out = obf
   + '\n\n/* ==== 日报补丁（追加，混淆主体未改动）==== */\n' + patch
