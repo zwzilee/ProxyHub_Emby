@@ -109,6 +109,8 @@ jobs:
           CF_ZONE_BIND: ${{ secrets.CF_ZONE_BIND }}
           SCRIPT_NAME: ${{ vars.SCRIPT_NAME || 'emby' }}
           DB_NAME: ${{ vars.DB_NAME || 'emby_proxy_db' }}
+          # 窄 token 没有 D1 权限时用这里兜底；留空则自动读取线上已有绑定
+          DB_ID: ${{ vars.DB_ID }}
           COMPAT_DATE: ${{ vars.COMPAT_DATE || '2026-11-01' }}
           REPORT_HOST: ${{ vars.REPORT_HOST || 'emby' }}
           CF_DOMAIN_BIND: ${{ vars.CF_DOMAIN_BIND || 'emby.qwwp.us.ci' }}

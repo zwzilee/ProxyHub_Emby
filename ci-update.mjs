@@ -91,6 +91,7 @@ const main = async () => {
     '界面补丁': built.includes('界面补丁'),
     '地理围栏补丁': built.includes('地理围栏补丁'),
     'WebSocket 透传': built.includes('__wsProxy'),
+    '播放去重补丁': built.includes('__PLAY_WINDOW_MS'),
   };
   let bad = 0;
   for (const [k, v] of Object.entries(checks)) { console.log((v ? '✓' : '✗') + ' ' + k); if (!v) bad++; }

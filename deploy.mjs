@@ -36,16 +36,28 @@ async function cf(path, opt = {}) {
 }
 
 async function ensureDb() {
-  const list = await cf(`/accounts/${ACCOUNT}/d1/database`);
-  const hit = (list || []).find((d) => d.name === DB_NAME);
-  if (hit) { console.log('D1 已存在:', hit.uuid); return hit.uuid; }
-  const created = await cf(`/accounts/${ACCOUNT}/d1/database`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: DB_NAME }),
-  });
-  console.log('D1 已创建:', created.uuid);
-  return created.uuid;
+  if (process.env.DB_ID) { console.log('D1 用环境变量 DB_ID:', process.env.DB_ID); return process.env.DB_ID; }
+  try {
+    const list = await cf(`/accounts/${ACCOUNT}/d1/database`);
+    const hit = (list || []).find((d) => d.name === DB_NAME);
+    if (hit) { console.log('D1 已存在:', hit.uuid); return hit.uuid; }
+    const created = await cf(`/accounts/${ACCOUNT}/d1/database`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: DB_NAME }),
+    });
+    console.log('D1 已创建:', created.uuid);
+    return created.uuid;
+  } catch (e) {
+    // 窄 token 没给 D1 权限时，退回线上已有的 DB 绑定继续部署（不用为了推代码去开 D1 权限）
+    const live = await fetchLiveBindings();
+    const db = (live || []).find((b) => b.type === 'd1' && b.name === 'DB');
+    if (!db || !db.id) {
+      throw new Error(`D1 接口不可用（${e.message}），请设置 DB_ID 环境变量，或给 CF_API_TOKEN 加 D1 Read`);
+    }
+    console.log('D1 接口不可用，改用线上绑定 DB:', db.id);
+    return db.id;
+  }
 }
 
 // 读取线上现有绑定（保留用户手动加的绑定/值）
@@ -111,17 +123,38 @@ async function pushCode(dbId) {
     compatibility_date: COMPAT,
     bindings: merged,
   };
-  const form = new FormData();
-  form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }), 'metadata.json');
-  form.append('worker.js', new Blob([code], { type: 'application/javascript+module' }), 'worker.js');
-  const r = await fetch(`${API}/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}`, {
-    method: 'PUT',
-    headers: { Authorization: 'Bearer ' + TOKEN },
-    body: form,
-  });
-  const j = await r.json();
-  if (!r.ok || j.success === false) throw new Error('部署失败: ' + JSON.stringify(j.errors));
-  console.log('代码已部署:', j.result.id, 'etag', j.result.etag, 'handlers', JSON.stringify(j.result.handlers), 'size', code.length);
+  const buildForm = () => {
+    const form = new FormData();
+    form.append('metadata', new Blob([JSON.stringify({
+      main_module: 'worker.js',
+      compatibility_date: COMPAT,
+      bindings: merged,
+    })], { type: 'application/json' }), 'metadata.json');
+    form.append('worker.js', new Blob([code], { type: 'application/javascript+module' }), 'worker.js');
+    return form;
+  };
+
+  // 1.7MB 的 PUT 在跨境链路上容易断，重试三次（每次重建 FormData，流不能复用）
+  let lastErr;
+  for (let i = 1; i <= 3; i++) {
+    try {
+      const r = await fetch(`${API}/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}`, {
+        method: 'PUT',
+        headers: { Authorization: 'Bearer ' + TOKEN },
+        body: buildForm(),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.success === false) throw new Error('部署失败: ' + JSON.stringify(j.errors || j));
+      console.log('代码已部署:', j.result.id, 'etag', j.result.etag, 'handlers', JSON.stringify(j.result.handlers), 'size', code.length);
+      return;
+    } catch (e) {
+      lastErr = e;
+      const cause = e.cause && (e.cause.message || e.cause.code) ? ` / ${e.cause.message || e.cause.code}` : '';
+      console.log(`部署请求第 ${i} 次失败: ${e.message}${cause}`);
+      if (i < 3) await sleep(1500 * i);
+    }
+  }
+  throw new Error('部署失败（已重试 3 次）: ' + lastErr.message);
 }
 
 async function ensureDomains() {

@@ -1,13 +1,13 @@
 # ProxyHub_Emby 部署与日报说明（混淆版）
 
-更新时间：2026-12-09 · 部署的是**混淆版**（官方根目录 `worker.js` 原样，仅在末尾追加 `report-patch.js` + `ui-patch.js` + `geo-patch.js` 三段明文补丁）
+更新时间：2026-12-17 · 部署的是**混淆版**（官方根目录 `worker.js` 原样，仅在末尾追加 `report-patch.js` + `ui-patch.js` + `geo-patch.js` + `play-patch.js` 四段明文补丁；WebSocket 透传在 `geo-patch.js` 里）
 
 ## 一、线上现状
 
 | 项 | 值 |
 |---|---|
 | Worker 名 | `emby` |
-| 脚本体积 | 1,767,426 字符 ≈ 1.69 MiB（免费层上限 3 MiB） |
+| 脚本体积 | 1,923,828 字符 ≈ 1.83 MiB（免费层上限 3 MiB） |
 | D1 数据库 | `emby_proxy_db` · `ca9d3881-2542-483f-96b3-6c98ea8679ed` |
 | 主入口 | https://emby.qwwp.us.ci |
 | 备用入口 | https://emby.qwwp.cc.cd |
@@ -16,7 +16,7 @@
 | 绑定 `CF_DOMAIN` | 「测速与 DNS」页要用的记录名，默认 `emby.qwwp.us.ci`（Worker 路由 + 普通 CNAME，**橙云要关**（灰云）：关了才不改写内容，测速下发优选 IP 才有意义；自定义域那条 AAAA 是只读的，别用）；想换改成 `deploy.mjs` 里的 `CF_DOMAIN_BIND`（或环境变量）后重推 |
 | Cron | `0 * * * *` |
 | 兼容日期 | 2026-11-01 |
-| 版本 | 4.1.7（混淆版内容与 `明文/worker.js` 同一份代码） |
+| 版本 | 4.1.16（混淆版内容与 `明文/worker.js` 同一份代码） |
 
 > 本机对 `*.qwwp.cc.cd` 有链路 RST，日常用 `emby.qwwp.us.ci`。
 
@@ -91,10 +91,11 @@ buildDailyReport = async function (env) { /* 新日报全文 */ };
 
 | 文件 | 用途 |
 |---|---|
-| `worker.obf.js` | **部署用**：混淆主体 + 日报补丁 + 界面补丁 + 地理围栏补丁（约 1.68 MiB） |
+| `worker.obf.js` | **部署用**：混淆主体 + 日报补丁 + 界面补丁 + 地理围栏补丁 + 播放去重补丁（约 1.84 MiB） |
 | `report-patch.js` | 日报补丁源码，想改日报就改这个然后重新 build |
 | `ui-patch.js` | 界面补丁：登录页覆盖层 + 面板四格漫画风 + 媒体库默认展开（只动样式与轻量 DOM，不动接口） |
 | `geo-patch.js` | 地理围栏补丁：`emby.qwwp.us.ci` 仅放行 CN/TW/HK/JP/SG/US；同时承载入口级 `/api/top5-plays`（第 9 格节点排行数据源） |
+| `play-patch.js` | 播放计数去重：覆盖顶层 `recordPlayHit`，同节点 10 分钟内只记一次起播（播放器一次播放会拆成十几条流/探测请求） |
 | `ci-update.mjs` | CI 专用：检测上游 → 有新版才重拼（三层补丁全保留）→ 校验混淆体，供 GitHub Actions 调用 |
 | `.github/workflows/upstream-sync.yml` | 定时（每 6 小时）自动检测上游、重拼、提交，可选自动部署 |
 | `build-obf.mjs` | `node proxyhub/build-obf.mjs` 重新拼 `worker.obf.js`；加 `--test` 另生成 `_ph/obf-test.mjs` 供本地渲染 |
@@ -149,10 +150,10 @@ node proxyhub/deploy.mjs --code
 
 ## 八、上游更新怎么升（保住你自己的修改）
 
-核心一句：**你的修改全部在独立补丁文件里（`report-patch.js` / `ui-patch.js` / `geo-patch.js`），永远不去改混淆主体。** 所以升级 = 换主体 → 重贴三层补丁，冲突面积接近零。
+核心一句：**你的修改全部在独立补丁文件里（`report-patch.js` / `ui-patch.js` / `geo-patch.js` / `play-patch.js`），永远不去改混淆主体。** 所以升级 = 换主体 → 重贴四层补丁，冲突面积接近零。
 
 - 指定上游（默认）：`MakkaPakka518/ProxyHub_Emby`，分支 `main`。取它的根目录 `worker.js`（混淆主体）与 `明文/worker.js`（读版本号）。可用 `UPSTREAM_REPO` / `UPSTREAM_BRANCH` 覆盖。
-- 组装线（`build-obf.mjs` 与 `ci-update.mjs` 完全一致）：主体 → report-patch → ui-patch → geo-patch，四段拼接，主体一个字节不动。
+- 组装线（`build-obf.mjs` 与 `ci-update.mjs` 完全一致）：主体 → report-patch → ui-patch → geo-patch → play-patch，五段拼接，主体一个字节不动。
 
 ### 方式一：手动
 
@@ -163,27 +164,31 @@ node upgrade.mjs --deploy   # 升级并直接推 CF
 node upgrade.mjs --rollback # 回滚到上一次升级前（用 worker.obf.prev.js）
 ```
 
-### 方式二：GitHub Actions 自动（推荐）
+### 方式二：GitHub Actions 自动（推荐，已设为无人值守）
 
-`.github/workflows/upstream-sync.yml`：每 6 小时（及手动触发）跑一次。
+`.github/workflows/upstream-sync.yml`：**每天北京时间 21:00**（`cron: '0 13 * * *'`，UTC 13 点）跑一次，也可手动触发。有新版就同步、重贴全部补丁、提交并部署；没新版直接退出，不进构建。
 
 | 步骤 | 说明 |
 |---|---|
-| 拉上游 | `ci-update.mjs` 取上游 `worker.js` + `明文/worker.js` |
+| 拉上游 | `ci-update.mjs` 先取上游 `明文/worker.js` 读版本号，**版本相同就结束，不拉 1.8MB 主体** |
 | 判版本 | **版本号相同即视为无需升级**（不比对字节：上游 worker.js 与本地主体换行/常量字节不同，字节比对会误判） |
-| 体检锚点 | `buildDailyReport` / `playerNameFromUA` / `htmlResponse` / `export default{`；缺失或 `const/let buildDailyReport=` 直接失败、退出码 2，**不提交不部署** |
-| 重拼 | 有新版才写 `dist/worker.obf.js`（旧版 `.prev.js`），三层补丁一起贴 |
-| 产物校验 | 混淆令牌 > 500 且日报/界面/地理围栏/top5 接口都在，否则失败 |
-| 提交 | `git commit` 只提 `dist/worker.obf.js`，commit 里写明上游版本 |
-| 部署 | 仅当 `workflow_dispatch` 勾了 deploy 或仓库变量 `AUTO_DEPLOY=true`，且配了 `CF_*` secrets 才推 |
+| 体检锚点 | `buildDailyReport` / `playerNameFromUA` / `htmlResponse` / `ddlOnce` / `export default{`；缺失或 `const/let buildDailyReport=` 直接失败、退出码 2，**不提交不部署** |
+| 重拼 | 换底包（旧底包存 `src/worker.base.prev.js`）→ 跑 `node build-obf.mjs`，四层补丁（日报 / 界面 / 地理围栏＋WS 透传 / 播放去重）一起贴 |
+| 产物校验 | 混淆令牌 > 500、`buildDailyReport = async function`、界面补丁、地理围栏、`__wsProxy`、播放去重（`__PLAY_WINDOW_MS`）六项都在才放行 |
+| 提交 | `git add src/worker.base.js dist/worker.obf.js`（**底包和产物一起提交**，否则仓库里看不到真实主体），commit 写明上游版本 |
+| 部署 | 有新版且 secrets 齐就 `node deploy.mjs --code`；缺 `CF_*` 只打 `::notice::` 跳过，产物照样进仓库 |
+| 失败保护 | 任何一步失败都把底包还原成升级前的版本再退出，不会把仓库留在半坏状态 |
 
-需在仓库 Settings 配的 secrets（仅自动部署才用到）：`CF_API_TOKEN`、`CF_ACCOUNT_ID`、`ADMIN_TOKEN`、`CF_TOKEN_BIND`、`CF_ZONE_BIND`；变量（可选）：`SCRIPT_NAME`(默认 emby)、`DB_NAME`、`COMPAT_DATE`、`REPORT_HOST`、`CF_DOMAIN_BIND`、`AUTO_DEPLOY`。
+需在仓库 Settings 配的 secrets（仅自动部署才用到）：`CF_API_TOKEN`、`CF_ACCOUNT_ID`、`ADMIN_TOKEN`、`CF_TOKEN_BIND`、`CF_ZONE_BIND`；变量（可选）：`SCRIPT_NAME`(默认 `emby`)、`DB_NAME`、`DB_ID`、`COMPAT_DATE`、`REPORT_HOST`、`CF_DOMAIN_BIND`。
+
+> `DB_ID` 是给窄 token 兜底的：没有 D1 权限时 `deploy.mjs` 会退回读取线上 `DB` 绑定的 id（见第九节），因此**不必为了推代码去开 D1 权限**。想显式写死就配变量 `DB_ID`。
 
 **不会被覆盖的东西**（升级前后都安全）：
 
 - `report-patch.js`：你的日报逻辑，独立文件。
 - `ui-patch.js`：你的界面补丁（登录页 + 漫画风 + 节点卡深色判定 + 第 9 格节点排行渲染），独立文件。
 - `geo-patch.js`：地理围栏 + 入口级 `/api/top5-plays`，独立文件。
+- `play-patch.js`：播放计数去重（`recordPlayHit` 10 分钟窗口），独立文件。
 - D1 里的数据：`routes`、`request_stats`、`visitor_logs`、`app_config`（面板里填的 TG Bot / ChatID / 整点 / 启用开关都在 `app_config`）。重推脚本不碰数据库。
 - 环境变量绑定：`deploy.mjs` 每次都从 env 重新注入 7 个绑定（含 `CF_API_TOKEN`、`CF_ZONE_ID`、`REPORT_HOST`），不会因为重推消失。
 - 自定义域与 Cron：`deploy.mjs` 幂等补齐，已存在就跳过。
@@ -206,6 +211,53 @@ node upgrade.mjs --rollback # 回滚到上一次升级前（用 worker.obf.prev.
 - 同一只 token 也够部署：`CF_API_TOKEN` 换成它，`deploy.mjs --code` 照常跑（已实测，etag 正常推进）。
 - 旧的 `cfut_...` 大权限 token 2026-12-07 到期，到期后自然失效；想立刻停用就在面板 API Tokens 里 Delete。
 - token 是明文绑进 Worker 的，**谁登录面板谁就能看到**，所以 `ADMIN_TOKEN` 就是唯一门锁，别外传。
+
+### 2026-12-17 实测这只 token 到底能干什么
+
+用线上绑定的 `CF_API_TOKEN` 直连 `api.cloudflare.com` 探了一遍：
+
+| 接口 | 结果 | 含义 |
+|---|---|---|
+| `/accounts/{id}/workers/scripts`（读、PUT 推代码） | ✔ | 部署够用 |
+| `/accounts/{id}` | ✔ | `preflightToken()` 回退探活通得过 |
+| `/zones` | ✔ | 自定义域 / 路由够用 |
+| `/accounts/{id}/d1/database` | **401 无权限** | 表里写的「D1 Edit」实际**拿不到** |
+| `/accounts/{id}/tokens`、`/user/tokens` | 403 | 看不到 token 列表，也就查不出过期时间 |
+
+所以别指望它建库/改表。`deploy.mjs` 已经改成：D1 接口失败就回退读取线上 `DB` 绑定的 id，继续推代码（实测通过，`D1 接口不可用，改用线上绑定 DB: ca9d3881-…`）；真要动数据库再给 token 补 **D1 Read/Edit**，或临时用 `DB_ID` 环境变量。
+
+部署链路另加了两层保险：`/user/tokens/verify` 对 account-scoped token 会 401，已回退用 `/accounts/{id}` 探活；1.7MB 的 PUT 在跨境链路上会断，`pushCode()` 现在重试三次、每次重建 FormData（流不能复用）。
+
+**换 token 时要同步的地方**：仓库 secret `CF_API_TOKEN`（Actions 部署用）、Worker 绑定 `CF_API_TOKEN`（面板里查用量/测速用）。两处是同一只窄 token，值一换两边都得更新；`CF_ACCOUNT_ID`、`CF_ZONE_ID`、`ADMIN_TOKEN` 不受影响。
+
+### 重建一只够用的 token：勾这些
+
+**Cloudflare API Token**（Custom token，Account + Zone 两段都要）
+
+| 段 | 资源 | 权限 | 用途 |
+|---|---|---|---|
+| Account | Workers Scripts | **Edit** | 推脚本、读 settings/versions/deployments、开关 Workers Logs |
+| Account | D1 | **Edit**（只查可 Read） | 查 `play_hits` / `request_stats`，建表迁移 |
+| Account | Account Analytics | **Read** | GraphQL `workersInvocationsAdaptive`（调用量 / 异常 / 断连） |
+| Account | Account Settings | **Read** | `preflightToken()` 探活 `/accounts/{id}` |
+| Zone | qwwp.us.ci、qwwp.cc.cd | **Analytics Read** | 按路径/状态码拆 5xx（缺这条 GraphQL 报 `zone.analytics.read` 403） |
+| Zone | 同上 | **Workers Routes Edit** | 绑自定义域 |
+| Zone | 同上 | **DNS Edit** | 测速下发优选 IP、补 AAAA |
+| Zone | 同上 | **Zone Settings Read** | 面板「测速与 DNS」读设置 |
+| Zone | 同上 | Cache Purge（可选） | 面板里的清缓存按钮 |
+
+**GitHub PAT**（Fine-grained，只授权 `zwzilee/ProxyHub_Emby` 一个仓库）
+
+| 权限 | 级别 | 用途 |
+|---|---|---|
+| Contents | Read and write | 提交 `README` / `dist` / 底包 |
+| Workflows | Read and write | 改 `.github/workflows/upstream-sync.yml`（不勾这个，改 workflow 的 push 会被拒） |
+| Actions | Read and write | `workflow_dispatch` 触发 + 轮询 run 结果 |
+| Secrets | Read | 检查 `CF_*` 是否配齐（只读就够，不需要写） |
+| Variables | Read and write | 配 `DB_ID` / `CF_DOMAIN_BIND` 等变量 |
+| Metadata | Read | 自动带上，不能去掉 |
+
+嫌麻烦就用 classic token，勾 `repo` + `workflow` 两个 scope 即可。
 
 ## 十、界面：Emby 登录页 + 漫画面板（日夜双主题）
 
@@ -311,3 +363,36 @@ node upgrade.mjs --rollback # 回滚到上一次升级前（用 worker.obf.prev.
 - 撤掉：删 `build-obf.mjs` 里对 `geo-patch.js` 的拼接和 `__phUpstream` 那一步替换。
 - 坑：导出用 `Object.create(null)` 会被 CF 拒（`10021 Exported value's prototype chain does not end in Object`），必须用普通对象。
 - 取不到 `request.cf.country` 时一律放行，避免把正常访问挡了。
+
+## 十三、2026-12-17 这轮改了什么
+
+### WebSocket 透传（以前一播放就一堆失败请求）
+
+上游主体把 `Upgrade: websocket` 的请求也交给 `new Response(finalResponse.body, …)` 重新包，101 一旦被包就抛错 → Worker 回 500，播放器以为断了、反复重连，面板上就是一串看似"高频"的失败请求。
+
+`geo-patch.js` 里补的 `__wsProxy` 挡在前面：
+
+| 步骤 | 做法 |
+|---|---|
+| 1 | `__wsRoutes(env)` 读 D1 `routes`，`__wsMatch(rows, pathname)` 按节点前缀最长匹配认出入站请求属于哪个反代节点 |
+| 2 | 认不出就直接返回 `null`，交回主体 —— 普通请求一条都不吞 |
+| 3 | 认出且 `upgrade: websocket` 时，`fetch(new Request(target, request))`：`Upgrade` / `Connection` / `Sec-WebSocket-*` 原样带过上游 |
+| 4 | **直接返回 `resp`**（不重建 Response），保住 `resp.webSocket` 与 101；上游报错才回 502 |
+
+核验：线上脚本里 `__wsProxy`、`webSocket`、`101` 都在（4.1.16，1,923,828 字符）。
+
+### 计数口径：面板上的数字不是"请求数"
+
+| 表 | 键 | 含义 |
+|---|---|---|
+| `play_hits` | `(prefix, day, hour)` + `cnt` | `recordPlayHit()` 在**反代路径命中真实播放**（stream 拉流 / `POST PlaybackInfo`）时 +1，所以一次起播会被拆成若干次拉流命中 |
+| `proxy_hits` | `(ip, path)` + `times` | 同 IP 同 path 合并累加，`COUNT(*)` 是行数、不是请求数，`SUM(times)` 才是 |
+
+面板「今日 13 次」= emos 前缀当天被记了 13 次拉流命中，**不是播了 13 次、也不是 13 个 HTTP 请求**。真要做"一次播放只算一次"，得在 `recordPlayHit` 里按 `(ip, prefix)` 加个时间窗去重。
+
+### CI 无人值守 + 部署加固
+
+- `.github/workflows/upstream-sync.yml`：每天 **北京时间 21:00** 检查一次；有新版才重拼、提交（底包＋产物）、部署；无新版直接退出。细节见第八节「方式二」。
+- `ci-update.mjs`：与 `build-obf.mjs` 共用同一条组装线，不再自拼补丁；失败自动还原底包。
+- `deploy.mjs`：D1 接口 401 时回退读线上 `DB` 绑定（窄 token 也能推代码）；`/user/tokens/verify` 401 时回退 `/accounts/{id}` 探活；1.7MB PUT 失败重试三次。
+- `README` 同步了版本号、体积、CI 时间表、token 实测权限。
