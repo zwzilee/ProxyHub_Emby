@@ -1,8 +1,9 @@
 name: 上游更新检测
 
-# 定时看上游 MakkaPakka518/ProxyHub_Emby 有没有新版；
-# 有新版：自动重拼（主体 + 日报补丁 + 界面补丁 + 地理围栏补丁，本地改动全保留）→ 体检 → 提交 → 可选部署。
-# 锚点失配时 workflow 失败、不提交、不部署，等人工看 report-patch.js / ui-patch.js。
+# 定时看上游 MakkaPakka518/ProxyHub_Emby 有没有新版（北京时间每天 21:00 = UTC 13:00）；
+# 有新版：换 src/worker.base.js → build-obf.mjs 重拼（日报 + 界面 + 地理围栏 + WebSocket 透传）→ 产物体检 → 提交 → 自动部署。
+# 锚点失配时 workflow 失败、底包自动还原、不提交、不部署，等人工看 report-patch.js / ui-patch.js。
+# 想跳过自动部署：手动触发时把 deploy 输入设为 false，或删掉 CF_API_TOKEN secret。
 
 on:
   schedule:
@@ -78,7 +79,9 @@ jobs:
               "日报补丁": s.includes("buildDailyReport = async function"),
               "界面补丁": s.includes("界面补丁"),
               "地理围栏补丁": s.includes("地理围栏补丁"),
-              "top5接口": s.includes("/api/top5-plays")
+              "WebSocket 透传": s.includes("__wsProxy"),
+              "top5接口": s.includes("/api/top5-plays"),
+              "版本 4.1.x": /CURRENT_VERSION = "4\.1\.\d+"/.test(s) || s.includes("VERSION: 4.1.")
             };
             let bad=0;
             for (const [k,v] of Object.entries(checks)){ console.log((v?"✓":"✗"),k); if(!v) bad++; }
@@ -91,9 +94,9 @@ jobs:
         run: |
           git config user.name  'proxyhub-bot'
           git config user.email 'proxyhub-bot@users.noreply.github.com'
-          git add dist/worker.obf.js
+          git add src/worker.base.js dist/worker.obf.js
           if git diff --cached --quiet; then echo "产物无变化，跳过提交"; exit 0; fi
-          git commit -m "chore(upstream): 同步上游 ${{ steps.upd.outputs.version }}（三层补丁已重贴）"
+          git commit -m "chore(upstream): 同步上游 ${{ steps.upd.outputs.version }}（补丁全部重贴）"
           git push
 
       - name: 部署到 Cloudflare（可选）
@@ -110,4 +113,9 @@ jobs:
           REPORT_HOST: ${{ vars.REPORT_HOST || 'emby' }}
           CF_DOMAIN_BIND: ${{ vars.CF_DOMAIN_BIND || 'emby.qwwp.us.ci' }}
           WORKER_FILE: dist/worker.obf.js
-        run: node deploy.mjs --code
+        run: |
+          if [ -z "$CF_API_TOKEN" ] || [ -z "$CF_ACCOUNT_ID" ]; then
+            echo "::notice::没配置 CF_API_TOKEN / CF_ACCOUNT_ID，跳过自动部署（产物已提交到仓库）"
+            exit 0
+          fi
+          node deploy.mjs --code
